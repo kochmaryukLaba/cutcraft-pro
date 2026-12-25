@@ -29,6 +29,13 @@ import { exportProjectCsv } from '../utils/csv';
 import { buildQuoteTotals } from '../utils/quoteCalc';
 import { encodeCode128B } from '../utils/code128';
 import { sanitizeHexColor } from '../utils/security';
+import {
+  formatArea,
+  formatDim,
+  formatDimPair,
+  formatLengthM,
+  UnitSystem,
+} from '../utils/units';
 import { TAX_LABELS, t } from '../utils/i18n';
 import { SheetSvg } from './SheetSvg';
 import { UnplacedAlert } from './UnplacedAlert';
@@ -39,6 +46,7 @@ interface ProposalViewProps {
   packing: PackingSummary;
   economics: EconomicsResult;
   currency: CurrencyCode;
+  unit?: UnitSystem;
   rates: ExchangeRates;
   lang: LanguageCode;
   onProposalChange: (next: ProposalMeta) => void;
@@ -87,6 +95,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
   packing,
   economics,
   currency,
+  unit = 'mm',
   rates,
   lang,
   onProposalChange,
@@ -134,7 +143,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
       case 'materials':
         return {
           title: t(lang, 'quoteLineMaterials'),
-          desc: `${packing.byMaterial.length} ${t(lang, 'colMaterial').toLowerCase()}, ${formatNum(economics.edges.totalMeters, 1, lang)} m ${t(lang, 'edgeBanding').toLowerCase()}`,
+          desc: `${packing.byMaterial.length} ${t(lang, 'colMaterial').toLowerCase()}, ${formatLengthM(economics.edges.totalMeters, unit, lang)} ${t(lang, 'edgeBanding').toLowerCase()}`,
         };
       case 'hardware':
         return {
@@ -146,7 +155,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
       case 'production':
         return {
           title: t(lang, 'quoteLineProduction'),
-          desc: `${packing.totalPartsPlaced} ${t(lang, 'parts')}, ${formatNum(packing.totalCutLengthM, 1, lang)} m ${t(lang, 'cutLength').toLowerCase()}`,
+          desc: `${packing.totalPartsPlaced} ${t(lang, 'parts')}, ${formatLengthM(packing.totalCutLengthM, unit, lang)} ${t(lang, 'cutLength').toLowerCase()}`,
         };
       case 'delivery':
         return {
@@ -413,9 +422,9 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                   <tr key={m.material.id}>
                     <td style={{ fontWeight: 600 }}>{m.material.name}</td>
                     <td className="mono">{m.material.code}</td>
-                    <td>{m.material.thickness} mm</td>
+                    <td>{formatDim(m.material.thickness, unit, lang)}</td>
                     <td className="mono" style={{ textAlign: 'right' }}>
-                      {formatNum(m.totalUsedAreaM2, 2, lang)} m² ({m.sheets.length} {t(lang, 'sheets')})
+                      {formatArea(m.totalUsedAreaM2, unit, lang)} ({m.sheets.length} {t(lang, 'sheets')})
                     </td>
                   </tr>
                 ))}
@@ -522,9 +531,9 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 </div>
                 <h1 style={{ margin: '4px 0', fontSize: 22, fontWeight: 800 }}>{meta.projectTitle}</h1>
                 <div style={{ color: '#475569', fontSize: 13 }}>
-                  {t(lang, 'kerf')}: {project.cutting.kerf} mm · {t(lang, 'trim')}: {project.cutting.trim} mm ·{' '}
-                  {packing.totalSheets} {t(lang, 'sheets')} · {t(lang, 'cutLength')}:{' '}
-                  {formatNum(packing.totalCutLengthM, 1, lang)} m
+                  {t(lang, 'kerf')}: {formatDim(project.cutting.kerf, unit, lang)} · {t(lang, 'trim')}:{' '}
+                  {formatDim(project.cutting.trim, unit, lang)} · {packing.totalSheets} {t(lang, 'sheets')} ·{' '}
+                  {t(lang, 'cutLength')}: {formatLengthM(packing.totalCutLengthM, unit, lang)}
                 </div>
               </div>
               <div style={{ textAlign: 'right', fontSize: 12.5, color: '#475569' }}>
@@ -559,10 +568,10 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                       <td style={{ fontWeight: 600 }}>{p.name}</td>
                       <td>{mat?.code ?? p.materialId}</td>
                       <td className="mono" style={{ textAlign: 'right' }}>
-                        {cutW} × {cutH}
+                        {formatDimPair(cutW, cutH, unit, lang)}
                         {differs && (
                           <div style={{ fontSize: 10.5, color: '#64748b' }}>
-                            {t(lang, 'finSizeShort')}: {p.width}×{p.height}
+                            {t(lang, 'finSizeShort')}: {formatDimPair(p.width, p.height, unit, lang)}
                           </div>
                         )}
                       </td>
@@ -603,10 +612,16 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                       {m.sheets.length}
                     </span>
                     <span className="mono">
-                      {formatNum(sh.utilizationPercent, 1, lang)}% · {formatNum(sh.cutLengthM, 1, lang)} m
+                      {formatNum(sh.utilizationPercent, 1, lang)}% · {formatLengthM(sh.cutLengthM, unit, lang)}
                     </span>
                   </div>
-                  <SheetSvg sheet={sh} material={m.material} printMode remnantLabel={t(lang, 'remnantLabel')} />
+                  <SheetSvg
+                    sheet={sh}
+                    material={m.material}
+                    printMode
+                    remnantLabel={t(lang, 'remnantLabel')}
+                    unit={unit}
+                  />
                 </div>
               ))
             )}
@@ -653,16 +668,16 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
                       <div>
                         <div className="mono" style={{ fontWeight: 800, fontSize: 15 }}>
-                          {part.origWidth} × {part.origHeight} mm
+                          {formatDimPair(part.origWidth, part.origHeight, unit, lang)}
                         </div>
                         {(part.origWidth !== part.finishedWidth ||
                           part.origHeight !== part.finishedHeight) && (
                           <div className="mono" style={{ fontSize: 10, color: '#64748b' }}>
-                            {t(lang, 'finSizeShort')}: {part.finishedWidth}×{part.finishedHeight}
+                            {t(lang, 'finSizeShort')}: {formatDimPair(part.finishedWidth, part.finishedHeight, unit, lang)}
                           </div>
                         )}
                         <div style={{ fontSize: 10.5, color: '#475569' }}>
-                          {material.code} · {material.thickness} mm
+                          {material.code} · {formatDim(material.thickness, unit, lang)}
                         </div>
                       </div>
                       <MiniEdgeIcon edges={part.origEdges} />

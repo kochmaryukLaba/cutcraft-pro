@@ -346,6 +346,7 @@ const EN = {
   stockBadge: 'STOCK',
   deductStockBtn: 'Deduct used offcuts',
   deductedStockMsg: 'Deducted from offcut warehouse',
+  exportDxf: 'Export DXF',
 };
 
 const DE: typeof EN = {
@@ -609,6 +610,7 @@ const DE: typeof EN = {
   stockBadge: 'LAGER',
   deductStockBtn: 'Genutzte Reste ausbuchen',
   deductedStockMsg: 'Aus Restplattenlager ausgebucht',
+  exportDxf: 'DXF Export',
 };
 
 const ES: typeof EN = {
@@ -872,6 +874,7 @@ const ES: typeof EN = {
   stockBadge: 'STOCK',
   deductStockBtn: 'Descontar retales usados',
   deductedStockMsg: 'Descontado del almacén de retales',
+  exportDxf: 'Exportar DXF',
 };
 
 const FR: typeof EN = {
@@ -1135,6 +1138,7 @@ const FR: typeof EN = {
   stockBadge: 'STOCK',
   deductStockBtn: 'Déduire les chutes utilisées',
   deductedStockMsg: 'Déduit du stock de chutes',
+  exportDxf: 'Exporter DXF',
 };
 
 const DICTS: Record<LanguageCode, typeof EN> = { en: EN, de: DE, es: ES, fr: FR };

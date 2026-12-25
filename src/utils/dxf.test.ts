@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { PRESET_PROJECTS } from '../data/presets';
+import { runPacking } from '../engine/packer';
+import { buildSheetDxf } from './dxf';
+
+describe('DXF CAD export', () => {
+  it('generates valid AC1015 DXF with SHEET, PARTS, OFFCUTS, and LABELS layers', () => {
+    const proj = PRESET_PROJECTS[0];
+    const pack = runPacking(proj.materials, proj.parts, proj.cutting);
+    const matRes = pack.byMaterial[0];
+    const sheet = matRes.sheets[0];
+
+    const dxfMm = buildSheetDxf(sheet, matRes.material, 'mm');
+    expect(dxfMm).toContain('AC1015');
+    expect(dxfMm).toContain('$INSUNITS\n70\n4');
+    expect(dxfMm).toContain('LAYER\n2\nSHEET');
+    expect(dxfMm).toContain('LAYER\n2\nPARTS');
+    expect(dxfMm).toContain('LAYER\n2\nOFFCUTS');
+    expect(dxfMm).toContain('LAYER\n2\nLABELS');
+    expect(dxfMm.trimEnd().endsWith('EOF')).toBe(true);
+
+    // Every placed part must have a closed LWPOLYLINE on PARTS layer
+    const partPolylines = dxfMm.match(/LWPOLYLINE\n8\nPARTS/g) ?? [];
+    expect(partPolylines).toHaveLength(sheet.parts.length);
+  });
+
+  it('converts coordinates to inches and sets $INSUNITS = 1 when unit is "in"', () => {
+    const proj = PRESET_PROJECTS[0];
+    const pack = runPacking(proj.materials, proj.parts, proj.cutting);
+    const matRes = pack.byMaterial[0];
+    const sheet = matRes.sheets[0];
+
+    const dxfIn = buildSheetDxf(sheet, matRes.material, 'in');
+    expect(dxfIn).toContain('$INSUNITS\n70\n1');
+    // 2800 mm / 25.4 = 110.236 in
+    expect(dxfIn).toContain('110.236');
+  });
+});

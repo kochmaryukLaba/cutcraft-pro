@@ -44,6 +44,7 @@ import {
   loadExchangeRates,
   saveExchangeRates,
 } from './utils/format';
+import { UnitSystem } from './utils/units';
 import { STATUS_META, t } from './utils/i18n';
 import {
   createNewProject,
@@ -70,13 +71,20 @@ const UI_PREFS_STORAGE_KEY = 'cutcraft_pro_ui_prefs_v1';
 interface UiPrefs {
   lang: LanguageCode;
   currency: CurrencyCode;
+  unit: UnitSystem;
   theme: 'dark' | 'light';
   activeProjectId?: string;
   activeTab: TabKey;
 }
 
 function loadUiPrefs(): UiPrefs {
-  const defaults: UiPrefs = { lang: 'en', currency: 'USD', theme: 'dark', activeTab: 'cutting' };
+  const defaults: UiPrefs = {
+    lang: 'en',
+    currency: 'USD',
+    unit: 'mm',
+    theme: 'dark',
+    activeTab: 'cutting',
+  };
   try {
     const raw = localStorage.getItem(UI_PREFS_STORAGE_KEY);
     if (!raw) return defaults;
@@ -89,6 +97,7 @@ function loadUiPrefs(): UiPrefs {
       typeof p?.currency === 'string' && ['USD', 'EUR', 'GBP'].includes(p.currency)
         ? (p.currency as CurrencyCode)
         : 'USD';
+    const unit: UnitSystem = p?.unit === 'in' ? 'in' : 'mm';
     const theme: 'dark' | 'light' = p?.theme === 'light' ? 'light' : 'dark';
     const activeTab: TabKey =
       typeof p?.activeTab === 'string' &&
@@ -96,7 +105,7 @@ function loadUiPrefs(): UiPrefs {
         ? (p.activeTab as TabKey)
         : 'cutting';
     const activeProjectId = typeof p?.activeProjectId === 'string' ? p.activeProjectId : undefined;
-    return { lang, currency, theme, activeTab, activeProjectId };
+    return { lang, currency, unit, theme, activeTab, activeProjectId };
   } catch {
     return defaults;
   }
@@ -167,6 +176,7 @@ export const App: React.FC = () => {
   const [stock, setStock] = useState<StockRemnant[]>(loadStock);
   const [activeTab, setActiveTab] = useState<TabKey>(initialPrefs.activeTab);
   const [currency, setCurrency] = useState<CurrencyCode>(initialPrefs.currency);
+  const [unit, setUnit] = useState<UnitSystem>(initialPrefs.unit);
   const [rates, setRates] = useState<ExchangeRates>(loadExchangeRates);
   const [lang, setLang] = useState<LanguageCode>(initialPrefs.lang);
   const [theme, setTheme] = useState<'dark' | 'light'>(initialPrefs.theme);
@@ -210,12 +220,12 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     try {
-      const prefs: UiPrefs = { lang, currency, theme, activeProjectId, activeTab };
+      const prefs: UiPrefs = { lang, currency, unit, theme, activeProjectId, activeTab };
       localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(prefs));
     } catch {
       // ignore
     }
-  }, [lang, currency, theme, activeProjectId, activeTab]);
+  }, [lang, currency, unit, theme, activeProjectId, activeTab]);
 
   const project = useMemo(
     () => projects.find((p) => p.id === activeProjectId) ?? projects[0],
@@ -645,6 +655,18 @@ export const App: React.FC = () => {
               ))}
             </div>
 
+            <div className="segmented" role="group" aria-label="Units">
+              {(['mm', 'in'] as UnitSystem[]).map((u) => (
+                <button
+                  key={u}
+                  className={`segmented-btn ${unit === u ? 'active' : ''}`}
+                  onClick={() => setUnit(u)}
+                >
+                  {u.toUpperCase()}
+                </button>
+              ))}
+            </div>
+
             <div className="segmented" role="group" aria-label="Currency">
               {(['USD', 'EUR', 'GBP'] as CurrencyCode[]).map((c) => (
                 <button
@@ -714,9 +736,11 @@ export const App: React.FC = () => {
           {activeTab === 'cutting' && (
             <CuttingMap
               projectId={project.id}
+              orderNumber={project.proposal.orderNumber}
               packing={packing}
               settings={project.cutting}
               currency={currency}
+              unit={unit}
               rates={rates}
               lang={lang}
               onSettingsChange={(cutting) => updateCurrentProject((prev) => ({ ...prev, cutting }))}
@@ -738,6 +762,7 @@ export const App: React.FC = () => {
               parts={project.parts}
               hardware={project.hardware}
               currency={currency}
+              unit={unit}
               rates={rates}
               lang={lang}
               onMaterialsChange={(materials) => updateCurrentProject((prev) => ({ ...prev, materials }))}
@@ -787,6 +812,7 @@ export const App: React.FC = () => {
               packing={packing}
               economics={economics}
               currency={currency}
+              unit={unit}
               rates={rates}
               lang={lang}
               onProposalChange={(proposal) => updateCurrentProject((prev) => ({ ...prev, proposal }))}

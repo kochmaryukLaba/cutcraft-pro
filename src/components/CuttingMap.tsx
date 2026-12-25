@@ -10,6 +10,7 @@ import {
   Grid3X3,
   Layers,
   X,
+  FileCode2,
 } from 'lucide-react';
 import {
   CurrencyCode,
@@ -22,6 +23,8 @@ import {
   PlacedPart,
 } from '../types';
 import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
+import { downloadSheetDxf } from '../utils/dxf';
+import { formatArea, formatDim, formatDimPair, formatLengthM, UnitSystem } from '../utils/units';
 import { t } from '../utils/i18n';
 import { countAutoVariants, resolveEdgeThicknessMode, resolveMachine } from '../engine/packer';
 import { SheetSvg } from './SheetSvg';
@@ -30,9 +33,11 @@ import { NumberInput } from './NumberInput';
 
 interface CuttingMapProps {
   projectId: string;
+  orderNumber: string;
   packing: PackingSummary;
   settings: CuttingSettings;
   currency: CurrencyCode;
+  unit: UnitSystem;
   rates: ExchangeRates;
   lang: LanguageCode;
   onSettingsChange: (next: CuttingSettings) => void;
@@ -41,9 +46,11 @@ interface CuttingMapProps {
 
 export const CuttingMap: React.FC<CuttingMapProps> = ({
   projectId,
+  orderNumber,
   packing,
   settings,
   currency,
+  unit,
   rates,
   lang,
   onSettingsChange,
@@ -178,7 +185,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
               <b className="mono" style={{ color: 'var(--emerald-text)' }}>
                 {formatNum(packing.avgUtilizationPercent, 1)}%
               </b>{' '}
-              · {t(lang, 'cutLength')}: <b className="mono">{formatNum(packing.totalCutLengthM, 1)} m</b> ·{' '}
+              · {t(lang, 'cutLength')}: <b className="mono">{formatLengthM(packing.totalCutLengthM, unit, lang)}</b> ·{' '}
               {t(lang, 'placed')}:{' '}
               <b className="mono">
                 {packing.totalPartsPlaced} {t(lang, 'parts')}
@@ -446,8 +453,8 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                           <span className="mono">{formatNum(sh.utilizationPercent, 1, lang)}%</span>
                         </div>
                         <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
-                          {sh.parts.length} {t(lang, 'parts')} · {formatNum(sh.cutLengthM, 1)} m ·{' '}
-                          {formatNum(sh.remnantAreaM2, 2)} m²
+                          {sh.parts.length} {t(lang, 'parts')} · {formatLengthM(sh.cutLengthM, unit, lang)} ·{' '}
+                          {formatArea(sh.remnantAreaM2, unit, lang)}
                         </div>
                         <div className="progress-bar">
                           <div
@@ -524,13 +531,23 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                 </h3>
                 {activeSheet && (
                   <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
-                    {activeSheet.width}×{activeSheet.height} mm · {formatNum(activeSheet.usedAreaM2, 2)} m² ·{' '}
-                    {t(lang, 'remnants')}: {formatNum(activeSheet.remnantAreaM2, 2)} m²
+                    {formatDimPair(activeSheet.width, activeSheet.height, unit, lang)} ·{' '}
+                    {formatArea(activeSheet.usedAreaM2, unit, lang)} · {t(lang, 'remnants')}:{' '}
+                    {formatArea(activeSheet.remnantAreaM2, unit, lang)}
                   </div>
                 )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 11.5, color: 'var(--text-secondary)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5, color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
+                {activeSheet && activeMat && (
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => downloadSheetDxf(activeSheet, activeMat.material, orderNumber, unit)}
+                    title={t(lang, 'exportDxf')}
+                  >
+                    <FileCode2 size={13} /> {t(lang, 'exportDxf')}
+                  </button>
+                )}
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <span style={{ width: 12, height: 3, background: '#38bdf8', borderRadius: 2 }} />
                   0.4 mm
@@ -592,16 +609,23 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                         }}
                       >
                         <div style={{ whiteSpace: 'nowrap' }}>
-                          {t(lang, 'inspSize')}: <b style={{ color: '#fff' }}>{selectedPart.width}×{selectedPart.height}</b>
+                          {t(lang, 'inspSize')}:{' '}
+                          <b style={{ color: '#fff' }}>
+                            {formatDimPair(selectedPart.width, selectedPart.height, unit, lang)}
+                          </b>
                         </div>
                         <div style={{ whiteSpace: 'nowrap' }}>
                           {t(lang, 'inspArea')}:{' '}
                           <b style={{ color: '#fff' }}>
-                            {formatNum((selectedPart.width * selectedPart.height) / 1_000_000, 3, lang)} m²
+                            {formatArea((selectedPart.width * selectedPart.height) / 1_000_000, unit, lang)}
                           </b>
                         </div>
                         <div style={{ whiteSpace: 'nowrap' }}>
-                          X / Y: <b style={{ color: '#38bdf8' }}>{Math.round(selectedPart.x)}, {Math.round(selectedPart.y)}</b>
+                          X / Y:{' '}
+                          <b style={{ color: '#38bdf8' }}>
+                            {formatDim(Math.round(selectedPart.x), unit, lang)},{' '}
+                            {formatDim(Math.round(selectedPart.y), unit, lang)}
+                          </b>
                         </div>
                         <div style={{ whiteSpace: 'nowrap' }}>
                           {t(lang, 'inspRot')}:{' '}
@@ -641,6 +665,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                       showEdges={showEdges}
                       showGrid={showGrid}
                       remnantLabel={t(lang, 'remnantLabel')}
+                      unit={unit}
                     />
                   </div>
 
@@ -755,10 +780,10 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                             )}
                           </td>
                           <td className="mono" style={{ textAlign: 'right' }}>
-                            {p.width} × {p.height}
+                            {formatDimPair(p.width, p.height, unit, lang)}
                           </td>
                           <td className="mono" style={{ textAlign: 'right', color: 'var(--text-muted)' }}>
-                            {Math.round(p.x)}, {Math.round(p.y)}
+                            {formatDim(Math.round(p.x), unit, lang)}, {formatDim(Math.round(p.y), unit, lang)}
                           </td>
                           <td className="mono" style={{ fontSize: 12 }}>
                             {fmtEdge(p.edges.top)} / {fmtEdge(p.edges.bottom)} / {fmtEdge(p.edges.left)} /{' '}

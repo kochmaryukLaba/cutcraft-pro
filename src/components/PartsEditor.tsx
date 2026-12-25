@@ -22,6 +22,7 @@ import {
   PartItem,
 } from '../types';
 import { ExchangeRates, formatMoney } from '../utils/format';
+import { mmToUnit, UnitSystem, unitSuffix, unitToMm } from '../utils/units';
 import { HARDWARE_CAT_LABELS, t } from '../utils/i18n';
 import { NumberInput } from './NumberInput';
 
@@ -30,6 +31,7 @@ interface PartsEditorProps {
   parts: PartItem[];
   hardware: HardwareItem[];
   currency: CurrencyCode;
+  unit: UnitSystem;
   rates: ExchangeRates;
   lang: LanguageCode;
   onMaterialsChange: (next: MaterialSheet[]) => void;
@@ -51,6 +53,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   parts,
   hardware,
   currency,
+  unit,
   rates,
   lang,
   onMaterialsChange,
@@ -61,6 +64,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   onNotifyUndo,
 }) => {
   const fmtMoney = (usd: number) => formatMoney(usd, currency, { rates, lang });
+  const uLabel = unitSuffix(unit);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMatId, setFilterMatId] = useState<string>('all');
 
@@ -69,19 +73,20 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   };
 
   const addMaterial = () => {
+    const isUs = unit === 'in';
     onMaterialsChange([
       ...materials,
       {
         id: `mat-${Date.now()}`,
-        name: 'MFC 16mm — New Decor',
-        code: 'NEW-16',
-        thickness: 16,
-        width: 2800,
-        height: 2070,
-        pricePerSheet: 68,
+        name: isUs ? 'Baltic Birch Plywood 3/4" (4×8 ft)' : 'MFC 16mm — New Decor',
+        code: isUs ? 'PLY-4X8' : 'NEW-16',
+        thickness: isUs ? 19 : 16,
+        width: isUs ? 2438 : 2800,
+        height: isUs ? 1219 : 2070,
+        pricePerSheet: isUs ? 84 : 68,
         hasGrain: false,
-        color: '#93c5fd',
-        edgeColor: '#2563eb',
+        color: '#d4a373',
+        edgeColor: '#9c6644',
       },
     ]);
   };
@@ -218,8 +223,8 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                 <th>{t(lang, 'colPanelName')}</th>
                 <th style={{ width: 120 }}>{t(lang, 'colCode')}</th>
                 <th style={{ width: 82 }}>{t(lang, 'colThick')}</th>
-                <th style={{ width: 100 }}>{t(lang, 'colLength')}</th>
-                <th style={{ width: 100 }}>{t(lang, 'colWidth')}</th>
+                <th style={{ width: 100 }}>{t(lang, 'colLength').replace('mm', uLabel)}</th>
+                <th style={{ width: 100 }}>{t(lang, 'colWidth').replace('mm', uLabel)}</th>
                 <th style={{ width: 124 }}>{t(lang, 'colSheetPrice')}</th>
                 <th style={{ width: 120 }}>{t(lang, 'colGrain')}</th>
                 <th style={{ width: 40 }} />
@@ -263,21 +268,21 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                   <td>
                     <NumberInput
                       className="cell-input input-mono"
-                      min={50}
-                      max={10000}
-                      integer
-                      value={m.width}
-                      onChange={(v) => updateMaterial(m.id, { width: v })}
+                      min={unit === 'in' ? 2 : 50}
+                      max={unit === 'in' ? 400 : 10000}
+                      integer={unit === 'mm'}
+                      value={mmToUnit(m.width, unit)}
+                      onChange={(v) => updateMaterial(m.id, { width: Math.round(unitToMm(v, unit)) })}
                     />
                   </td>
                   <td>
                     <NumberInput
                       className="cell-input input-mono"
-                      min={50}
-                      max={10000}
-                      integer
-                      value={m.height}
-                      onChange={(v) => updateMaterial(m.id, { height: v })}
+                      min={unit === 'in' ? 2 : 50}
+                      max={unit === 'in' ? 400 : 10000}
+                      integer={unit === 'mm'}
+                      value={mmToUnit(m.height, unit)}
+                      onChange={(v) => updateMaterial(m.id, { height: Math.round(unitToMm(v, unit)) })}
                     />
                   </td>
                   <td>
@@ -405,8 +410,8 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
               <tr>
                 <th>{t(lang, 'colPart')}</th>
                 <th style={{ width: 230 }}>{t(lang, 'colMaterial')}</th>
-                <th style={{ width: 92 }}>{t(lang, 'colLength')}</th>
-                <th style={{ width: 92 }}>{t(lang, 'colWidth')}</th>
+                <th style={{ width: 92 }}>{t(lang, 'colLength').replace('mm', uLabel)}</th>
+                <th style={{ width: 92 }}>{t(lang, 'colWidth').replace('mm', uLabel)}</th>
                 <th style={{ width: 68 }}>{t(lang, 'colQty')}</th>
                 <th style={{ width: 78, textAlign: 'center' }}>{t(lang, 'colRotate')}</th>
                 <th style={{ width: 124 }}>{t(lang, 'colEdges')}</th>
@@ -440,19 +445,19 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                   <td>
                     <NumberInput
                       className="cell-input input-mono"
-                      min={10}
-                      max={10000}
-                      value={p.width}
-                      onChange={(v) => updatePart(p.id, { width: v })}
+                      min={unit === 'in' ? 0.5 : 10}
+                      max={unit === 'in' ? 400 : 10000}
+                      value={mmToUnit(p.width, unit)}
+                      onChange={(v) => updatePart(p.id, { width: unitToMm(v, unit) })}
                     />
                   </td>
                   <td>
                     <NumberInput
                       className="cell-input input-mono"
-                      min={10}
-                      max={10000}
-                      value={p.height}
-                      onChange={(v) => updatePart(p.id, { height: v })}
+                      min={unit === 'in' ? 0.5 : 10}
+                      max={unit === 'in' ? 400 : 10000}
+                      value={mmToUnit(p.height, unit)}
+                      onChange={(v) => updatePart(p.id, { height: unitToMm(v, unit) })}
                     />
                   </td>
                   <td>

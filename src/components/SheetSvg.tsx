@@ -1,5 +1,6 @@
 import React from 'react';
 import { MaterialSheet, PlacedPart, SheetLayout } from '../types';
+import { mmToUnit, UnitSystem } from '../utils/units';
 
 interface SheetSvgProps {
   sheet: SheetLayout;
@@ -11,6 +12,7 @@ interface SheetSvgProps {
   showGrid?: boolean;
   printMode?: boolean;
   remnantLabel?: string;
+  unit?: UnitSystem;
 }
 
 export const SheetSvg: React.FC<SheetSvgProps> = ({
@@ -23,7 +25,11 @@ export const SheetSvg: React.FC<SheetSvgProps> = ({
   showGrid = false,
   printMode = false,
   remnantLabel = 'OFFCUT',
+  unit = 'mm',
 }) => {
+  const fmtTick = (mm: number) => (unit === 'in' ? `${mmToUnit(mm, 'in')}"` : String(mm));
+  const fmtDim = (w: number, h: number) =>
+    unit === 'in' ? `${mmToUnit(w, 'in')}"×${mmToUnit(h, 'in')}"` : `${w}×${h}`;
   const padL = 86;
   const padT = 82;
   const padR = 44;
@@ -128,7 +134,7 @@ export const SheetSvg: React.FC<SheetSvgProps> = ({
               fontFamily="JetBrains Mono, monospace"
               fontWeight={600}
             >
-              {x}
+              {fmtTick(x)}
             </text>
           </g>
         ))}
@@ -161,7 +167,7 @@ export const SheetSvg: React.FC<SheetSvgProps> = ({
               fontFamily="JetBrains Mono, monospace"
               fontWeight={600}
             >
-              {y}
+              {fmtTick(y)}
             </text>
           </g>
         ))}
@@ -260,7 +266,7 @@ export const SheetSvg: React.FC<SheetSvgProps> = ({
                   fontFamily="JetBrains Mono, monospace"
                   fontWeight={700}
                 >
-                  {remnantLabel} {rem.width}×{rem.height}
+                  {remnantLabel} {fmtDim(rem.width, rem.height)}
                 </text>
               )}
             </g>
@@ -426,7 +432,7 @@ export const SheetSvg: React.FC<SheetSvgProps> = ({
                   fontFamily="JetBrains Mono, monospace"
                   fontWeight={700}
                 >
-                  {part.width}×{part.height}
+                  {fmtDim(part.width, part.height)}
                   {part.rotated ? ' ↻' : ''}
                 </text>
               )}
