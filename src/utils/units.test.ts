@@ -20,6 +20,14 @@ describe('Unit conversion (mm / in)', () => {
     expect(mmToUnit(720, 'mm')).toBe(720);
   });
 
+  it('keeps US kerf and thickness exact', () => {
+    expect(unitToMm(0.125, 'in', true)).toBe(3.175);
+    expect(mmToUnit(3.175, 'in', true)).toBe(0.125);
+    expect(unitToMm(0.75, 'in', true)).toBe(19.05);
+    expect(formatDim(3.175, 'in')).toBe('0.125"');
+    expect(mmToUnit(unitToMm(48, 'in'), 'in')).toBe(48);
+  });
+
   it('formats dimensions, areas, and linear lengths in both unit systems', () => {
     expect(formatDim(254, 'in')).toBe('10"');
     expect(formatDim(720, 'mm')).toBe('720 mm');

@@ -149,7 +149,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <UnplacedAlert packing={packing} lang={lang} showPriceNote />
+      <UnplacedAlert packing={packing} lang={lang} unit={unit} showPriceNote />
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">

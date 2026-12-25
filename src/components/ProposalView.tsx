@@ -169,7 +169,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <UnplacedAlert packing={packing} lang={lang} showPriceNote />
+      <UnplacedAlert packing={packing} lang={lang} unit={unit} showPriceNote />
 
       <div className="card no-print">
         <div className="card-header">

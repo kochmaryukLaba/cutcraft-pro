@@ -935,6 +935,7 @@ export const App: React.FC = () => {
         <CabinetBuilderModal
           materials={project.materials}
           lang={lang}
+          unit={unit}
           onClose={() => setShowCabinetModal(false)}
           onAddModule={handleAddGeneratedModule}
         />

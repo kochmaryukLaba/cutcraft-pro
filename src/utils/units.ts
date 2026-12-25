@@ -8,12 +8,14 @@ export const SQFT_PER_SQM = 10.7639104;
 export const FT_PER_M = 3.2808399;
 export const LBS_PER_KG = 2.2046226;
 
-export function mmToUnit(mm: number, unit: UnitSystem): number {
-  if (unit === 'mm') return Math.round(mm * 10) / 10;
-  return Math.round((mm / MM_PER_INCH) * 100) / 100;
+/** fine — точность для толщины и пропила: 0.001" и 0.01 мм. */
+export function mmToUnit(mm: number, unit: UnitSystem, fine = false): number {
+  if (unit === 'mm') return fine ? Math.round(mm * 100) / 100 : Math.round(mm * 10) / 10;
+  return fine ? Math.round((mm / MM_PER_INCH) * 1000) / 1000 : Math.round((mm / MM_PER_INCH) * 100) / 100;
 }
 
-export function unitToMm(val: number, unit: UnitSystem): number {
+export function unitToMm(val: number, unit: UnitSystem, fine = false): number {
+  if (fine) return Math.round(val * (unit === 'in' ? MM_PER_INCH : 1) * 1000) / 1000;
   if (unit === 'mm') return Math.round(val * 10) / 10;
   return Math.round(val * MM_PER_INCH * 10) / 10;
 }
@@ -24,7 +26,8 @@ export function unitSuffix(unit: UnitSystem): string {
 
 export function formatDim(mm: number, unit: UnitSystem, lang: LanguageCode = 'en'): string {
   if (unit === 'in') {
-    return `${formatNum(mm / MM_PER_INCH, 2, lang)}"`;
+    // Толщина и пропил малы, двух знаков для них не хватает
+    return `${formatNum(mm / MM_PER_INCH, mm < 50 ? 3 : 2, lang)}"`;
   }
   return `${formatNum(mm, 1, lang)} mm`;
 }

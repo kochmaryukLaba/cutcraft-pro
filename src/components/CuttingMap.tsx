@@ -24,12 +24,12 @@ import {
 } from '../types';
 import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
 import { downloadProjectDxf, downloadSheetDxf } from '../utils/dxf';
-import { formatArea, formatDim, formatDimPair, formatLengthM, UnitSystem } from '../utils/units';
+import { formatArea, formatDim, formatDimPair, formatLengthM, UnitSystem, unitSuffix } from '../utils/units';
 import { t } from '../utils/i18n';
 import { countAutoVariants, resolveEdgeThicknessMode, resolveMachine } from '../engine/packer';
 import { SheetSvg } from './SheetSvg';
 import { UnplacedAlert } from './UnplacedAlert';
-import { NumberInput } from './NumberInput';
+import { DimInput } from './DimInput';
 
 interface CuttingMapProps {
   projectId: string;
@@ -217,13 +217,13 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
             )}
             <span className="badge-tag badge-amber mono">{activeMat.strategyUsed}</span>
             <span className="badge-tag badge-blue mono">
-              {t(lang, 'kerf')} {settings.kerf} mm · {t(lang, 'trim')} {settings.trim} mm
+              {t(lang, 'kerf')} {formatDim(settings.kerf, unit, lang)} · {t(lang, 'trim')} {formatDim(settings.trim, unit, lang)}
             </span>
           </div>
         )}
       </div>
 
-      <UnplacedAlert packing={packing} lang={lang} />
+      <UnplacedAlert packing={packing} lang={lang} unit={unit} />
 
       <div className="cutting-layout">
         {/* Left Controls */}
@@ -271,49 +271,55 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
 
               <div className="grid-2" style={{ gap: 10 }}>
                 <div className="form-field">
-                  <label className="form-label">{t(lang, 'kerf')} (mm)</label>
-                  <NumberInput
+                  <label className="form-label">{t(lang, 'kerf')} ({unitSuffix(unit)})</label>
+                  <DimInput
                     className="input input-mono"
-                    min={0}
-                    max={25}
-                    value={settings.kerf}
-                    onChange={(v) => updateSetting('kerf', v)}
+                    unit={unit}
+                    minMm={0}
+                    maxMm={25}
+                    fine
+                    mm={settings.kerf}
+                    onChangeMm={(v) => updateSetting('kerf', v)}
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label">{t(lang, 'trim')} (mm)</label>
-                  <NumberInput
+                  <label className="form-label">{t(lang, 'trim')} ({unitSuffix(unit)})</label>
+                  <DimInput
                     className="input input-mono"
-                    min={0}
-                    max={500}
-                    integer
-                    value={settings.trim}
-                    onChange={(v) => updateSetting('trim', v)}
+                    unit={unit}
+                    minMm={0}
+                    maxMm={500}
+                    integerMm
+                    fine
+                    mm={settings.trim}
+                    onChangeMm={(v) => updateSetting('trim', v)}
                   />
                 </div>
               </div>
 
               <div className="grid-2" style={{ gap: 10 }}>
                 <div className="form-field">
-                  <label className="form-label">{t(lang, 'minRemX')}</label>
-                  <NumberInput
+                  <label className="form-label">{t(lang, 'minRemX')} ({unitSuffix(unit)})</label>
+                  <DimInput
                     className="input input-mono"
-                    min={50}
-                    max={5000}
-                    integer
-                    value={settings.minRemnantW}
-                    onChange={(v) => updateSetting('minRemnantW', v)}
+                    unit={unit}
+                    minMm={50}
+                    maxMm={5000}
+                    integerMm
+                    mm={settings.minRemnantW}
+                    onChangeMm={(v) => updateSetting('minRemnantW', v)}
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label">{t(lang, 'minRemY')}</label>
-                  <NumberInput
+                  <label className="form-label">{t(lang, 'minRemY')} ({unitSuffix(unit)})</label>
+                  <DimInput
                     className="input input-mono"
-                    min={50}
-                    max={5000}
-                    integer
-                    value={settings.minRemnantH}
-                    onChange={(v) => updateSetting('minRemnantH', v)}
+                    unit={unit}
+                    minMm={50}
+                    maxMm={5000}
+                    integerMm
+                    mm={settings.minRemnantH}
+                    onChangeMm={(v) => updateSetting('minRemnantH', v)}
                   />
                 </div>
               </div>

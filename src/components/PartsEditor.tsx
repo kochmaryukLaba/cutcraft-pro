@@ -26,6 +26,7 @@ import { ExchangeRates, formatMoney } from '../utils/format';
 import { mmToUnit, UnitSystem, unitSuffix, unitToMm } from '../utils/units';
 import { PANEL_CATALOG } from '../data/panelCatalog';
 import { HARDWARE_CAT_LABELS, t } from '../utils/i18n';
+import { DimInput } from './DimInput';
 import { NumberInput } from './NumberInput';
 
 interface PartsEditorProps {
@@ -339,7 +340,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                 <th style={{ width: 38 }}>{t(lang, 'colColor')}</th>
                 <th>{t(lang, 'colPanelName')}</th>
                 <th style={{ width: 120 }}>{t(lang, 'colCode')}</th>
-                <th style={{ width: 82 }}>{t(lang, 'colThick')}</th>
+                <th style={{ width: 82 }}>{t(lang, 'colThick')} {uLabel}</th>
                 <th style={{ width: 100 }}>{t(lang, 'colLength').replace('mm', uLabel)}</th>
                 <th style={{ width: 100 }}>{t(lang, 'colWidth').replace('mm', uLabel)}</th>
                 <th style={{ width: 124 }}>{t(lang, 'colSheetPrice')}</th>
@@ -374,12 +375,14 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                     />
                   </td>
                   <td>
-                    <NumberInput
+                    <DimInput
                       className="cell-input input-mono"
-                      min={1}
-                      max={100}
-                      value={m.thickness}
-                      onChange={(v) => updateMaterial(m.id, { thickness: v })}
+                      unit={unit}
+                      fine
+                      minMm={1}
+                      maxMm={100}
+                      mm={m.thickness}
+                      onChangeMm={(v) => updateMaterial(m.id, { thickness: v })}
                     />
                   </td>
                   <td>
@@ -389,7 +392,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                       max={unit === 'in' ? 400 : 10000}
                       integer={unit === 'mm'}
                       value={mmToUnit(m.width, unit)}
-                      onChange={(v) => updateMaterial(m.id, { width: Math.round(unitToMm(v, unit)) })}
+                      onChange={(v) => updateMaterial(m.id, { width: unitToMm(v, unit) })}
                     />
                   </td>
                   <td>
@@ -399,7 +402,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                       max={unit === 'in' ? 400 : 10000}
                       integer={unit === 'mm'}
                       value={mmToUnit(m.height, unit)}
-                      onChange={(v) => updateMaterial(m.id, { height: Math.round(unitToMm(v, unit)) })}
+                      onChange={(v) => updateMaterial(m.id, { height: unitToMm(v, unit) })}
                     />
                   </td>
                   <td>

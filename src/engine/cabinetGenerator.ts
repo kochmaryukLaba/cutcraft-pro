@@ -45,6 +45,11 @@ export function resolveCabinetSize(spec: CabinetSpec) {
   };
 }
 
+/** Размеры из дюймов дробные: убираем хвосты вроде 577.5999999. */
+function roundPart(p: PartItem): PartItem {
+  return { ...p, width: Math.round(p.width * 10) / 10, height: Math.round(p.height * 10) / 10 };
+}
+
 export function generateCabinetModule(
   spec: CabinetSpec,
   materials: MaterialSheet[]
@@ -116,7 +121,7 @@ export function generateCabinetModule(
         category: 'fasteners',
       }
     );
-    return { parts, hardware, errors: [], warnings };
+    return { parts: parts.map(roundPart), hardware, errors: [], warnings };
   }
 
   const slideLength = SLIDE_LENGTHS.find((l) => l <= D - SLIDE_DEPTH_RESERVE);
@@ -339,5 +344,5 @@ export function generateCabinetModule(
     });
   }
 
-  return { parts, hardware, errors: [], warnings };
+  return { parts: parts.map(roundPart), hardware, errors: [], warnings };
 }

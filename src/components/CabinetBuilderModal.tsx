@@ -9,11 +9,14 @@ import {
   resolveCabinetSize,
 } from '../engine/cabinetGenerator';
 import { DictKey, t } from '../utils/i18n';
+import { formatDim, formatDimPair, mmToUnit, UnitSystem, unitSuffix } from '../utils/units';
+import { DimInput } from './DimInput';
 import { NumberInput } from './NumberInput';
 
 interface CabinetBuilderModalProps {
   materials: MaterialSheet[];
   lang: LanguageCode;
+  unit: UnitSystem;
   onClose: () => void;
   onAddModule: (parts: PartItem[], hardware: HardwareItem[]) => void;
 }
@@ -116,6 +119,7 @@ function buildFaces(boxes: Box3D[], yaw: number, pitch: number, scale: number, c
 export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
   materials,
   lang,
+  unit,
   onClose,
   onAddModule,
 }) => {
@@ -305,36 +309,39 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
 
               <div className="grid-3">
                 <div className="form-field">
-                  <label className="form-label">{t(lang, 'cabWidth')}</label>
-                  <NumberInput
+                  <label className="form-label">{t(lang, 'cabWidth').replace('(mm)', `(${unitSuffix(unit)})`)}</label>
+                  <DimInput
                     className="input input-mono"
-                    min={250}
-                    max={2600}
-                    integer
-                    value={spec.width}
-                    onChange={(v) => setSpec({ ...spec, width: v })}
+                    unit={unit}
+                    minMm={250}
+                    maxMm={2600}
+                    integerMm
+                    mm={spec.width}
+                    onChangeMm={(v) => setSpec({ ...spec, width: v })}
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label">{t(lang, 'cabHeight')}</label>
-                  <NumberInput
+                  <label className="form-label">{t(lang, 'cabHeight').replace('(mm)', `(${unitSuffix(unit)})`)}</label>
+                  <DimInput
                     className="input input-mono"
-                    min={250}
-                    max={2600}
-                    integer
-                    value={spec.height}
-                    onChange={(v) => setSpec({ ...spec, height: v })}
+                    unit={unit}
+                    minMm={250}
+                    maxMm={2600}
+                    integerMm
+                    mm={spec.height}
+                    onChangeMm={(v) => setSpec({ ...spec, height: v })}
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label">{t(lang, 'cabDepth')}</label>
-                  <NumberInput
+                  <label className="form-label">{t(lang, 'cabDepth').replace('(mm)', `(${unitSuffix(unit)})`)}</label>
+                  <DimInput
                     className="input input-mono"
-                    min={220}
-                    max={1000}
-                    integer
-                    value={spec.depth}
-                    onChange={(v) => setSpec({ ...spec, depth: v })}
+                    unit={unit}
+                    minMm={220}
+                    maxMm={1000}
+                    integerMm
+                    mm={spec.depth}
+                    onChangeMm={(v) => setSpec({ ...spec, depth: v })}
                   />
                 </div>
               </div>
@@ -397,7 +404,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                 >
                   {materials.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} ({m.thickness} mm)
+                      {m.name} ({formatDim(m.thickness, unit, lang)})
                     </option>
                   ))}
                 </select>
@@ -428,7 +435,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                     <option value="">{t(lang, 'cabNoBack')}</option>
                     {materials.map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.name} ({m.thickness} mm)
+                        {m.name} ({formatDim(m.thickness, unit, lang)})
                       </option>
                     ))}
                   </select>
@@ -481,7 +488,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                   }}
                 >
                   <Rotate3d size={13} color="#f59e0b" />
-                  3D Orbit · {size.W}×{size.H}×{size.D} mm
+                  3D Orbit · {[size.W, size.H, size.D].map((v) => mmToUnit(v, unit)).join('×')} {unitSuffix(unit)}
                 </div>
 
                 <div
@@ -542,7 +549,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                     <li key={p.id}>
                       <b style={{ color: 'var(--text-main)' }}>{p.name}</b> —{' '}
                       <span className="mono">
-                        {p.width}×{p.height} mm × {p.qty}
+                        {formatDimPair(p.width, p.height, unit, lang)} × {p.qty}
                       </span>
                     </li>
                   ))}
@@ -569,7 +576,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
             }}
           >
             {preview.errors.map((err) => (
-              <div key={err}>{t(lang, ERROR_TEXT[err])}</div>
+              <div key={err}>{t(lang, ERROR_TEXT[err]).replace(/(\d+) mm/, (_, mm) => formatDim(Number(mm), unit, lang))}</div>
             ))}
             {preview.warnings.length > 0 && <div>{t(lang, 'warnNoDrawerBottom')}</div>}
           </div>
