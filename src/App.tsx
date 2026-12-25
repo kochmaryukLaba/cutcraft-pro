@@ -307,8 +307,8 @@ export const App: React.FC = () => {
   }, [handleUndo, handleRedo]);
 
   const packing = useMemo(
-    () => runPacking(project.materials, project.parts, project.cutting),
-    [project.materials, project.parts, project.cutting]
+    () => runPacking(project.materials, project.parts, project.cutting, stock),
+    [project.materials, project.parts, project.cutting, stock]
   );
 
   const economics = useMemo(
@@ -706,6 +706,15 @@ export const App: React.FC = () => {
               rates={rates}
               lang={lang}
               onSettingsChange={(cutting) => updateCurrentProject((prev) => ({ ...prev, cutting }))}
+              onDeductUsedStock={(ids) => {
+                const idSet = new Set(ids);
+                const prevStock = stock;
+                setStock((list) => list.filter((item) => !idSet.has(item.id)));
+                showToast({
+                  message: `${t(lang, 'deductedStockMsg')}: ${ids.length}`,
+                  onUndo: () => setStock(prevStock),
+                });
+              }}
             />
           )}
 

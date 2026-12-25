@@ -341,6 +341,10 @@ const EN = {
   edgeModeFinished: 'Finished size (deduct edge thickness)',
   cutSizeShort: 'Cut',
   finSizeShort: 'Fin',
+  useStockOffcuts: 'Nest on warehouse offcuts first',
+  stockBadge: 'STOCK',
+  deductStockBtn: 'Deduct used offcuts',
+  deductedStockMsg: 'Deducted from offcut warehouse',
 };
 
 const DE: typeof EN = {
@@ -599,6 +603,10 @@ const DE: typeof EN = {
   edgeModeFinished: 'Fertigmaß (Kantenstärke abziehen)',
   cutSizeShort: 'Schnitt',
   finSizeShort: 'Fertig',
+  useStockOffcuts: 'Zuerst Restplatten aus Lager nutzen',
+  stockBadge: 'LAGER',
+  deductStockBtn: 'Genutzte Reste ausbuchen',
+  deductedStockMsg: 'Aus Restplattenlager ausgebucht',
 };
 
 const ES: typeof EN = {
@@ -857,6 +865,10 @@ const ES: typeof EN = {
   edgeModeFinished: 'Medida final (descontar canto)',
   cutSizeShort: 'Corte',
   finSizeShort: 'Final',
+  useStockOffcuts: 'Cortar primero en retales de stock',
+  stockBadge: 'STOCK',
+  deductStockBtn: 'Descontar retales usados',
+  deductedStockMsg: 'Descontado del almacén de retales',
 };
 
 const FR: typeof EN = {
@@ -1115,6 +1127,10 @@ const FR: typeof EN = {
   edgeModeFinished: 'Cote finie (déduire épaisseur chant)',
   cutSizeShort: 'Débit',
   finSizeShort: 'Fini',
+  useStockOffcuts: 'Débiter d’abord dans les chutes en stock',
+  stockBadge: 'STOCK',
+  deductStockBtn: 'Déduire les chutes utilisées',
+  deductedStockMsg: 'Déduit du stock de chutes',
 };
 
 const DICTS: Record<LanguageCode, typeof EN> = { en: EN, de: DE, es: ES, fr: FR };

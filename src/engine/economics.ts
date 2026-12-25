@@ -89,7 +89,10 @@ export function calculateEconomics(
   let remnantsCreditValue = 0;
 
   for (const matRes of packing.byMaterial) {
-    const matSheetCost = matRes.sheets.length * matRes.material.pricePerSheet;
+    let matSheetCost = 0;
+    for (const sh of matRes.sheets) {
+      matSheetCost += sh.isFromStock ? (sh.stockValueUsd ?? 0) : matRes.material.pricePerSheet;
+    }
     sheetsGrossCost += matSheetCost;
 
     const sheetAreaM2 = (matRes.material.width * matRes.material.height) / 1_000_000;

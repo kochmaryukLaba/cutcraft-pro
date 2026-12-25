@@ -161,6 +161,7 @@ function normalizeCutting(raw: unknown): CuttingSettings {
     minRemnantW: safeNum(raw.minRemnantW, DEFAULT_CUTTING.minRemnantW, { min: 50, max: 5000 }),
     minRemnantH: safeNum(raw.minRemnantH, DEFAULT_CUTTING.minRemnantH, { min: 50, max: 5000 }),
     edgeThicknessMode: raw.edgeThicknessMode === 'finished' ? 'finished' : 'cut',
+    useStockRemnants: typeof raw.useStockRemnants === 'boolean' ? raw.useStockRemnants : false,
   };
 }
 

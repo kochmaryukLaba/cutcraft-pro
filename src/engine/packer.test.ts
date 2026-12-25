@@ -237,3 +237,30 @@ describe('edge thickness mode (cut vs finished)', () => {
     expect(placed.finishedHeight).toBe(560);
   });
 });
+
+describe('warehouse stock offcuts first (5.4)', () => {
+  it('places fitting parts onto matching stock remnants before buying full sheets', () => {
+    const stock = [
+      {
+        id: 'rem-oak-1',
+        materialCode: material.code,
+        materialName: material.name,
+        thickness: material.thickness,
+        width: 1200,
+        height: 800,
+        areaM2: 0.96,
+        estimatedValueUsd: 12,
+        sourceOrder: 'OLD-1',
+        addedAt: '2026-12-20',
+      },
+    ];
+    const parts = [part({ id: 'p1', width: 550, height: 350, qty: 2 })];
+
+    const res = runPacking([material], parts, cutting({ useStockRemnants: true }), stock);
+    expect(res.stockSheetsUsed).toBe(1);
+    expect(res.usedStockIds).toEqual(['rem-oak-1']);
+    expect(res.totalSheets).toBe(1);
+    expect(res.byMaterial[0].sheets[0].isFromStock).toBe(true);
+    expect(res.byMaterial[0].sheets[0].parts).toHaveLength(2);
+  });
+});

@@ -36,6 +36,7 @@ interface CuttingMapProps {
   rates: ExchangeRates;
   lang: LanguageCode;
   onSettingsChange: (next: CuttingSettings) => void;
+  onDeductUsedStock?: (ids: string[]) => void;
 }
 
 export const CuttingMap: React.FC<CuttingMapProps> = ({
@@ -46,6 +47,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
   rates,
   lang,
   onSettingsChange,
+  onDeductUsedStock,
 }) => {
   const [selectedMatId, setSelectedMatId] = useState<string>(
     packing.byMaterial[0]?.material.id ?? ''
@@ -186,7 +188,15 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
         </div>
 
         {activeMat && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {packing.usedStockIds.length > 0 && onDeductUsedStock && (
+              <button
+                className="btn btn-emerald btn-sm"
+                onClick={() => onDeductUsedStock(packing.usedStockIds)}
+              >
+                {t(lang, 'deductStockBtn')} ({packing.usedStockIds.length})
+              </button>
+            )}
             <span className="badge-tag badge-amber mono">{activeMat.strategyUsed}</span>
             <span className="badge-tag badge-blue mono">
               {t(lang, 'kerf')} {settings.kerf} mm · {t(lang, 'trim')} {settings.trim} mm
@@ -321,6 +331,24 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                 />
                 {t(lang, 'respectGrain')}
               </label>
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  cursor: 'pointer',
+                  fontSize: 12.5,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.useStockRemnants)}
+                  onChange={(e) => updateSetting('useStockRemnants', e.target.checked)}
+                />
+                {t(lang, 'useStockOffcuts')}
+              </label>
             </div>
           </div>
 
@@ -406,11 +434,16 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                           resetView();
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
-                          <span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700, alignItems: 'center', gap: 6 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                             {t(lang, 'sheetWord')} #{sh.sheetIndex + 1}
+                            {sh.isFromStock && (
+                              <span className="badge-tag badge-emerald mono" style={{ fontSize: 9.5 }}>
+                                {t(lang, 'stockBadge')}
+                              </span>
+                            )}
                           </span>
-                          <span className="mono">{formatNum(sh.utilizationPercent, 1)}%</span>
+                          <span className="mono">{formatNum(sh.utilizationPercent, 1, lang)}%</span>
                         </div>
                         <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
                           {sh.parts.length} {t(lang, 'parts')} · {formatNum(sh.cutLengthM, 1)} m ·{' '}

@@ -11,6 +11,7 @@ import {
   PlacedPart,
   RemnantRect,
   SheetLayout,
+  StockRemnant,
   StrategyBenchmark,
   UnplacedPart,
 } from '../types';
@@ -548,7 +549,8 @@ function packMaterial(
   material: MaterialSheet,
   materialParts: PartItem[],
   settings: CuttingSettings,
-  matLetter: string
+  matLetter: string,
+  stockRemnants: StockRemnant[] = []
 ): MaterialPackingResult {
   const trim = Math.max(0, settings.trim);
   const usableW = Math.max(0, material.width - trim * 2);
@@ -609,84 +611,163 @@ function packMaterial(
   }
 
   const sheetFullAreaM2 = (material.width * material.height) / 1_000_000;
-  const totalPartsAreaM2 = expanded.reduce((s, p) => s + (p.w * p.h) / 1_000_000, 0);
+  const machine = resolveMachine(settings);
+
+  // Сначала раскраиваем детали по подходящим остаткам со склада (если опция включена)
+  const stockSheets: SheetLayout[] = [];
+  let partsForNewSheets = expanded;
+
+  if (settings.useStockRemnants && stockRemnants.length > 0) {
+    const matchingStock = stockRemnants
+      .filter((r) => r.materialCode === material.code && r.thickness === material.thickness)
+      .sort((a, b) => a.width * a.height - b.width * b.height);
+
+    let remaining = [...expanded].sort(
+      (a, b) => b.w * b.h - a.w * a.h || Math.max(b.w, b.h) - Math.max(a.w, a.h)
+    );
+
+    for (const rem of matchingStock) {
+      if (remaining.length === 0) break;
+      const fitting = remaining.filter(
+        (p) =>
+          (p.w <= rem.width && p.h <= rem.height) ||
+          (p.canRotate && p.h <= rem.width && p.w <= rem.height)
+      );
+      if (fitting.length === 0) continue;
+
+      const rawList =
+        machine === 'saw'
+          ? packGuillotine(fitting, rem.width, rem.height, settings.kerf, 'max-area')
+          : packMaxRects(fitting, rem.width, rem.height, settings.kerf, 'bssf');
+
+      const first = rawList[0];
+      if (!first || first.placed.length === 0) continue;
+
+      const placedUids = new Set(first.placed.map((p) => p.uid));
+      remaining = remaining.filter((p) => !placedUids.has(p.uid));
+
+      const remAreaFull = (rem.width * rem.height) / 1_000_000;
+      const usedAreaM2 = first.placed.reduce((acc, p) => acc + (p.width * p.height) / 1_000_000, 0);
+      const subRemnants = extractNonOverlappingRemnants(
+        first.freeRects,
+        first.freeInset,
+        settings.minRemnantW,
+        settings.minRemnantH,
+        0
+      );
+      const remnantAreaM2 = subRemnants.reduce((acc, r) => acc + r.areaM2, 0);
+      const wasteAreaM2 = Math.max(0, remAreaFull - usedAreaM2 - remnantAreaM2);
+      const cutLengthM = calculateSheetCutLengthM(
+        first.placed,
+        rem.width,
+        rem.height,
+        0,
+        settings.kerf
+      );
+
+      stockSheets.push({
+        sheetIndex: stockSheets.length,
+        materialId: material.id,
+        width: rem.width,
+        height: rem.height,
+        trim: 0,
+        isFromStock: true,
+        stockRemnantId: rem.id,
+        stockValueUsd: rem.estimatedValueUsd,
+        parts: first.placed.map((p, pIdx) => ({ ...p, labelIndex: pIdx + 1 })),
+        remnants: subRemnants,
+        usedAreaM2,
+        remnantAreaM2,
+        wasteAreaM2,
+        utilizationPercent: remAreaFull > 0 ? (usedAreaM2 / remAreaFull) * 100 : 0,
+        cutLengthM,
+      });
+    }
+
+    partsForNewSheets = remaining;
+  }
+
+  const totalPartsAreaM2 = partsForNewSheets.reduce((s, p) => s + (p.w * p.h) / 1_000_000, 0);
 
   const sortedLists = SORT_VARIANTS.map((v) => ({
     label: v.label,
-    list: [...expanded].sort(v.compare),
+    list: [...partsForNewSheets].sort(v.compare),
   }));
 
-  const allHeuristics = HEURISTICS_BY_MACHINE[resolveMachine(settings)];
+  const allHeuristics = HEURISTICS_BY_MACHINE[machine];
   const requested = allHeuristics.filter((h) => h === settings.strategy);
   const allowedHeuristics = requested.length > 0 ? requested : allHeuristics;
 
   let bestRaw: RawSheetResult[] = [];
-  let bestLabel = '';
+  let bestLabel = stockSheets.length > 0 ? 'Stock Offcuts' : '—';
   let bestSheetCount = Infinity;
   let bestLastSheetUsedArea = Infinity;
 
   const benchMap = new Map<string, { sheetsCount: number; util: number }>();
 
-  for (const h of allHeuristics) {
-    let hBestSheets = Infinity;
-    let hBestLastUsed = Infinity;
-    let hBestRaw: RawSheetResult[] = [];
-    let hBestSort = 'Area';
+  if (partsForNewSheets.length > 0) {
+    for (const h of allHeuristics) {
+      let hBestSheets = Infinity;
+      let hBestLastUsed = Infinity;
+      let hBestRaw: RawSheetResult[] = [];
+      let hBestSort = 'Area';
 
-    const candidates = sortedLists.flatMap(({ label, list }) =>
-      h === 'guillotine'
-        ? SPLIT_RULES.map((rule) => ({
-            label,
-            raw: packGuillotine(list, usableW, usableH, settings.kerf, rule),
-          }))
-        : [
-            {
+      const candidates = sortedLists.flatMap(({ label, list }) =>
+        h === 'guillotine'
+          ? SPLIT_RULES.map((rule) => ({
               label,
-              raw: packMaxRects(list, usableW, usableH, settings.kerf, h === 'maxrects-bssf' ? 'bssf' : 'baf'),
-            },
-          ]
-    );
+              raw: packGuillotine(list, usableW, usableH, settings.kerf, rule),
+            }))
+          : [
+              {
+                label,
+                raw: packMaxRects(list, usableW, usableH, settings.kerf, h === 'maxrects-bssf' ? 'bssf' : 'baf'),
+              },
+            ]
+      );
 
-    for (const { label, raw } of candidates) {
-      const sheetCount = raw.length;
-      const lastUsed =
-        raw.length > 0
-          ? raw[raw.length - 1].placed.reduce((s, p) => s + p.width * p.height, 0)
-          : 0;
+      for (const { label, raw } of candidates) {
+        const sheetCount = raw.length;
+        const lastUsed =
+          raw.length > 0
+            ? raw[raw.length - 1].placed.reduce((s, p) => s + p.width * p.height, 0)
+            : 0;
 
-      if (sheetCount < hBestSheets || (sheetCount === hBestSheets && lastUsed < hBestLastUsed)) {
-        hBestSheets = sheetCount;
-        hBestLastUsed = lastUsed;
-        hBestRaw = raw;
-        hBestSort = label;
+        if (sheetCount < hBestSheets || (sheetCount === hBestSheets && lastUsed < hBestLastUsed)) {
+          hBestSheets = sheetCount;
+          hBestLastUsed = lastUsed;
+          hBestRaw = raw;
+          hBestSort = label;
+        }
       }
-    }
 
-    const hName =
-      h === 'maxrects-bssf'
-        ? 'MaxRects BSSF'
-        : h === 'maxrects-baf'
-          ? 'MaxRects BAF'
-          : 'Guillotine';
+      const hName =
+        h === 'maxrects-bssf'
+          ? 'MaxRects BSSF'
+          : h === 'maxrects-baf'
+            ? 'MaxRects BAF'
+            : 'Guillotine';
 
-    const util = hBestSheets > 0 ? (totalPartsAreaM2 / (hBestSheets * sheetFullAreaM2)) * 100 : 0;
-    benchMap.set(hName, { sheetsCount: hBestSheets, util });
+      const util = hBestSheets > 0 ? (totalPartsAreaM2 / (hBestSheets * sheetFullAreaM2)) * 100 : 0;
+      benchMap.set(hName, { sheetsCount: hBestSheets, util });
 
-    if (
-      allowedHeuristics.includes(h) &&
-      (hBestSheets < bestSheetCount ||
-        (hBestSheets === bestSheetCount && hBestLastUsed < bestLastSheetUsedArea))
-    ) {
-      bestSheetCount = hBestSheets;
-      bestLastSheetUsedArea = hBestLastUsed;
-      bestRaw = hBestRaw;
-      bestLabel = `${hName} (${hBestSort})`;
+      if (
+        allowedHeuristics.includes(h) &&
+        (hBestSheets < bestSheetCount ||
+          (hBestSheets === bestSheetCount && hBestLastUsed < bestLastSheetUsedArea))
+      ) {
+        bestSheetCount = hBestSheets;
+        bestLastSheetUsedArea = hBestLastUsed;
+        bestRaw = hBestRaw;
+        bestLabel = `${hName} (${hBestSort})`;
+      }
     }
   }
 
   const naiveSheetsCount = countNaiveSheets(expanded, usableW, usableH, settings.kerf);
+  const allPartsAreaM2 = expanded.reduce((s, p) => s + (p.w * p.h) / 1_000_000, 0);
   const naiveUtil =
-    naiveSheetsCount > 0 ? (totalPartsAreaM2 / (naiveSheetsCount * sheetFullAreaM2)) * 100 : 0;
+    naiveSheetsCount > 0 ? (allPartsAreaM2 / (naiveSheetsCount * sheetFullAreaM2)) * 100 : 0;
 
   const benchmarks: StrategyBenchmark[] = Array.from(benchMap.entries()).map(([name, data]) => ({
     name,
@@ -703,7 +784,7 @@ function packMaterial(
     isNaive: true,
   });
 
-  const sheets: SheetLayout[] = bestRaw.map((raw, idx) => {
+  const newSheets: SheetLayout[] = bestRaw.map((raw, idx) => {
     const shiftedParts: PlacedPart[] = raw.placed.map((p, pIdx) => ({
       ...p,
       labelIndex: pIdx + 1,
@@ -731,7 +812,7 @@ function packMaterial(
     );
 
     return {
-      sheetIndex: idx,
+      sheetIndex: stockSheets.length + idx,
       materialId: material.id,
       width: material.width,
       height: material.height,
@@ -746,14 +827,16 @@ function packMaterial(
     };
   });
 
-  const totalSheetAreaM2 = sheets.length * sheetFullAreaM2;
+  const sheets: SheetLayout[] = [...stockSheets, ...newSheets];
+
+  const totalSheetAreaM2 = sheets.reduce((s, sh) => s + (sh.width * sh.height) / 1_000_000, 0);
   const totalUsedAreaM2 = sheets.reduce((s, sh) => s + sh.usedAreaM2, 0);
   const totalRemnantAreaM2 = sheets.reduce((s, sh) => s + sh.remnantAreaM2, 0);
   const totalWasteAreaM2 = sheets.reduce((s, sh) => s + sh.wasteAreaM2, 0);
   const totalCutLengthM = sheets.reduce((s, sh) => s + sh.cutLengthM, 0);
   const utilizationPercent = totalSheetAreaM2 > 0 ? (totalUsedAreaM2 / totalSheetAreaM2) * 100 : 0;
 
-  const savedSheetsCount = Math.max(0, naiveSheetsCount - sheets.length);
+  const savedSheetsCount = Math.max(0, naiveSheetsCount - newSheets.length);
   const savedMoney = savedSheetsCount * material.pricePerSheet;
 
   return {
@@ -778,18 +861,30 @@ function packMaterial(
 export function runPacking(
   materials: MaterialSheet[],
   parts: PartItem[],
-  settings: CuttingSettings
+  settings: CuttingSettings,
+  stockRemnants: StockRemnant[] = []
 ): PackingSummary {
   const byMaterial: MaterialPackingResult[] = [];
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const availableStock = [...stockRemnants];
+  const usedStockIds: string[] = [];
 
   materials.forEach((mat, idx) => {
     const matParts = parts.filter((p) => p.materialId === mat.id && p.qty > 0);
     if (matParts.length === 0) return;
-    byMaterial.push(packMaterial(mat, matParts, settings, letters[idx % letters.length]));
+    const res = packMaterial(mat, matParts, settings, letters[idx % letters.length], availableStock);
+    for (const sh of res.sheets) {
+      if (sh.isFromStock && sh.stockRemnantId) {
+        usedStockIds.push(sh.stockRemnantId);
+        const removeIdx = availableStock.findIndex((r) => r.id === sh.stockRemnantId);
+        if (removeIdx !== -1) availableStock.splice(removeIdx, 1);
+      }
+    }
+    byMaterial.push(res);
   });
 
   const totalSheets = byMaterial.reduce((s, m) => s + m.sheets.length, 0);
+  const stockSheetsUsed = usedStockIds.length;
   const totalPartsPlaced = byMaterial.reduce((s, m) => s + m.totalPartsPlaced, 0);
   const materialIds = new Set(materials.map((m) => m.id));
   const unplaced: UnplacedPart[] = [
@@ -811,6 +906,8 @@ export function runPacking(
   return {
     byMaterial,
     totalSheets,
+    stockSheetsUsed,
+    usedStockIds,
     totalPartsPlaced,
     totalUnplaced,
     unplaced,

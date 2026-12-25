@@ -63,6 +63,7 @@ export interface CuttingSettings {
   minRemnantW: number;
   minRemnantH: number;
   edgeThicknessMode?: EdgeThicknessMode;
+  useStockRemnants?: boolean;
 }
 
 export type TaxMode = 'none' | 'sales8' | 'vat19' | 'vat20' | 'vat21';
@@ -165,6 +166,9 @@ export interface SheetLayout {
   width: number;
   height: number;
   trim: number;
+  isFromStock?: boolean;
+  stockRemnantId?: string;
+  stockValueUsd?: number;
   parts: PlacedPart[];
   remnants: RemnantRect[];
   usedAreaM2: number;
@@ -208,6 +212,8 @@ export interface UnplacedPart {
 export interface PackingSummary {
   byMaterial: MaterialPackingResult[];
   totalSheets: number;
+  stockSheetsUsed: number;
+  usedStockIds: string[];
   totalPartsPlaced: number;
   totalUnplaced: number; // штук, не строк
   unplaced: UnplacedPart[];
