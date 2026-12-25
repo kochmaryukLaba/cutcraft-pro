@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { FileSpreadsheet, X, Upload } from 'lucide-react';
-import { LanguageCode, MaterialSheet, PartItem } from '../types';
+import React, { useMemo, useState } from 'react';
+import { FileSpreadsheet, X, Upload, FileUp } from 'lucide-react';
+import { EdgeType, LanguageCode, MaterialSheet, PartItem } from '../types';
+import { parsePartsCsv } from '../utils/csv';
 import { t } from '../utils/i18n';
 
 interface CsvImportModalProps {
@@ -23,43 +24,40 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
 }) => {
   const [rawText, setRawText] = useState<string>(SAMPLE_CSV);
   const [targetMatId, setTargetMatId] = useState<string>(materials[0]?.id ?? '');
-  const [defaultEdge, setDefaultEdge] = useState<'none' | 'pvc04' | 'pvc20'>('pvc20');
+  const [defaultEdge, setDefaultEdge] = useState<EdgeType>('pvc20');
 
-  const parseLines = (): PartItem[] => {
-    const lines = rawText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const result: PartItem[] = [];
+  const { parts: parsed, skipped } = useMemo(
+    () => parsePartsCsv(rawText, materials, targetMatId, defaultEdge),
+    [rawText, materials, targetMatId, defaultEdge]
+  );
 
-    lines.forEach((line, idx) => {
-      const cols = line.split(/[;,\t]+/).map((c) => c.trim());
-      if (cols.length < 3) return;
-      const name = cols[0] || `Part #${idx + 1}`;
-      const width = Number(cols[1]);
-      const height = Number(cols[2]);
-      const qty = Math.max(1, Number(cols[3]) || 1);
-      if (!Number.isFinite(width) || !Number.isFinite(height) || width < 20 || height < 20) return;
-
-      result.push({
-        id: `csv-${Date.now()}-${idx}`,
-        name,
-        materialId: targetMatId,
-        width: Math.round(width),
-        height: Math.round(height),
-        qty: Math.round(qty),
-        allowRotate: true,
-        edges: { top: defaultEdge, bottom: 'none', left: 'none', right: 'none' },
-      });
-    });
-    return result;
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setRawText(String(reader.result ?? ''));
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
-  const parsed = parseLines();
+  const skipReasonText = (reason: 'columns' | 'dimensions' | 'qty') => {
+    if (reason === 'columns') return t(lang, 'skipReasonColumns');
+    if (reason === 'dimensions') return t(lang, 'skipReasonDimensions');
+    return t(lang, 'skipReasonQty');
+  };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
+      <div
+        className="modal-box"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t(lang, 'csvTitle')}
+        onClick={(e) => e.stopPropagation()}
+        style={{ maxWidth: 640 }}
+      >
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <FileSpreadsheet size={20} color="var(--accent)" />
@@ -68,7 +66,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t(lang, 'csvSub')}</div>
             </div>
           </div>
-          <button className="btn-danger-ghost" onClick={onClose}>
+          <button className="btn-danger-ghost" onClick={onClose} aria-label="Close">
             <X size={18} />
           </button>
         </div>
@@ -90,11 +88,11 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               </select>
             </div>
             <div className="form-field">
-              <label className="form-label">Default Front Edge</label>
+              <label className="form-label">{t(lang, 'edgeBanding')}</label>
               <select
                 className="select"
                 value={defaultEdge}
-                onChange={(e) => setDefaultEdge(e.target.value as 'none' | 'pvc04' | 'pvc20')}
+                onChange={(e) => setDefaultEdge(e.target.value as EdgeType)}
               >
                 <option value="pvc20">PVC/ABS 2.0 mm (1 side)</option>
                 <option value="pvc04">PVC/ABS 0.4 mm (1 side)</option>
@@ -103,16 +101,28 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
             </div>
           </div>
 
-          <div className="form-field">
-            <label className="form-label">CSV / TSV Data (semicolon, comma, or Excel Tab)</label>
-            <textarea
-              className="input"
-              rows={7}
-              style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
-              value={rawText}
-              onChange={(e) => setRawText(e.target.value)}
-            />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <label className="form-label" style={{ margin: 0 }}>
+              CSV / TSV
+            </label>
+            <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
+              <FileUp size={13} /> {t(lang, 'chooseCsvFile')}
+              <input
+                type="file"
+                accept=".csv,.tsv,.txt,text/csv"
+                onChange={handleFileChange}
+                style={{ display: 'none' }}
+              />
+            </label>
           </div>
+
+          <textarea
+            className="input"
+            rows={7}
+            style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
+            value={rawText}
+            onChange={(e) => setRawText(e.target.value)}
+          />
 
           <div
             style={{
@@ -121,8 +131,28 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               fontWeight: 600,
             }}
           >
-            Parsed lines: {parsed.length} ({parsed.reduce((s, p) => s + p.qty, 0)} {t(lang, 'parts')})
+            {parsed.length} lines ({parsed.reduce((s, p) => s + p.qty, 0)} {t(lang, 'parts')})
           </div>
+
+          {skipped.length > 0 && (
+            <div
+              style={{
+                fontSize: 12,
+                color: 'var(--accent-text)',
+                background: 'var(--accent-soft)',
+                border: '1px solid rgba(245,158,11,0.3)',
+                borderRadius: 8,
+                padding: '8px 10px',
+                maxHeight: 110,
+                overflowY: 'auto',
+              }}
+            >
+              <b>
+                {t(lang, 'skippedRows')} ({skipped.length}):
+              </b>{' '}
+              {skipped.map((s) => `#${s.line} (${skipReasonText(s.reason)})`).join(', ')}
+            </div>
+          )}
         </div>
 
         <div className="modal-footer">

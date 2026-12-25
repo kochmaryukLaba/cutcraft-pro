@@ -18,7 +18,8 @@ import {
   PackingSummary,
   TaxMode,
 } from '../types';
-import { formatMoney, formatNum } from '../utils/format';
+import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
+import { getLocalIsoDate } from '../utils/normalizeProject';
 import { TAX_LABELS, t } from '../utils/i18n';
 import { UnplacedAlert } from './UnplacedAlert';
 import { NumberInput } from './NumberInput';
@@ -28,8 +29,12 @@ interface EconomicsDashboardProps {
   economics: EconomicsResult;
   packing: PackingSummary;
   currency: CurrencyCode;
+  rates: ExchangeRates;
   lang: LanguageCode;
-  onSettingsChange: (next: EconomicsSettings) => void;
+  baseScenario: { markupPercent: number; discountPercent: number };
+  onSettingsChange: (next: EconomicsSettings, updateBase?: boolean) => void;
+  onResetScenario: () => void;
+  onRatesChange: (next: ExchangeRates) => void;
 }
 
 export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
@@ -37,13 +42,19 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
   economics,
   packing,
   currency,
+  rates,
   lang,
+  baseScenario,
   onSettingsChange,
+  onResetScenario,
+  onRatesChange,
 }) => {
   const [hoveredSeg, setHoveredSeg] = useState<string | null>(null);
+  const fmtMoney = (usd: number) => formatMoney(usd, currency, { rates, lang });
 
   const update = <K extends keyof EconomicsSettings>(key: K, value: EconomicsSettings[K]) => {
-    onSettingsChange({ ...settings, [key]: value });
+    const isManualPricing = key === 'markupPercent' || key === 'discountPercent';
+    onSettingsChange({ ...settings, [key]: value }, isManualPricing);
   };
 
   const marginStatus =
@@ -119,11 +130,19 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
     }
   };
 
-  const scenarioText = (id: string) => {
-    if (id === 'aggressive') return { title: t(lang, 'scAggTitle'), sub: t(lang, 'scAggSub') };
+  const scenarioText = (id: string, scDiscount: number) => {
+    if (id === 'aggressive') {
+      const delta = Math.max(0, scDiscount - baseScenario.discountPercent);
+      const title = t(lang, 'scAggTitle').replace('+7%', `+${delta}%`);
+      return { title, sub: t(lang, 'scAggSub') };
+    }
     if (id === 'premium') return { title: t(lang, 'scPremTitle'), sub: t(lang, 'scPremSub') };
     return { title: t(lang, 'scCurTitle'), sub: t(lang, 'scCurSub') };
   };
+
+  const isModifiedFromBase =
+    settings.markupPercent !== baseScenario.markupPercent ||
+    settings.discountPercent !== baseScenario.discountPercent;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -134,9 +153,9 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
             <span>{t(lang, 'clientPrice')}</span>
             <DollarSign size={16} color="var(--accent)" />
           </div>
-          <div className="kpi-value">{formatMoney(economics.clientPrice, currency)}</div>
+          <div className="kpi-value">{fmtMoney(economics.clientPrice)}</div>
           <div className="kpi-sub">
-            List: <span className="mono">{formatMoney(economics.priceBeforeDiscount, currency)}</span>
+            List: <span className="mono">{fmtMoney(economics.priceBeforeDiscount)}</span>
             {settings.discountPercent > 0 ? ` (−${settings.discountPercent}%)` : ''}
           </div>
         </div>
@@ -146,9 +165,9 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
             <span>{t(lang, 'totalCost')}</span>
             <Activity size={16} color="var(--cad-cyan)" />
           </div>
-          <div className="kpi-value">{formatMoney(economics.baseCost, currency)}</div>
+          <div className="kpi-value">{fmtMoney(economics.baseCost)}</div>
           <div className="kpi-sub">
-            {t(lang, 'breakEven')}: <b className="mono">{formatMoney(economics.breakEvenPrice, currency)}</b>
+            {t(lang, 'breakEven')}: <b className="mono">{fmtMoney(economics.breakEvenPrice)}</b>
           </div>
         </div>
 
@@ -164,13 +183,16 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
             className="kpi-value"
             style={{ color: economics.netProfit >= 0 ? 'var(--emerald-text)' : 'var(--rose-text)' }}
           >
-            {formatMoney(economics.netProfit, currency)}
+            {fmtMoney(economics.netProfit)}
           </div>
           <div className="kpi-sub" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span className={`badge-tag ${marginStatus.cls}`}>{marginStatus.label}</span>
             <span className="mono">
-              ROS {formatNum(economics.marginPercent, 1)}% · ROI {formatNum(economics.roiPercent, 0)}%
+              ROS {formatNum(economics.marginPercent, 1, lang)}% · ROI {formatNum(economics.roiPercent, 0, lang)}%
             </span>
+          </div>
+          <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 3 }}>
+            {t(lang, 'marginTaxNote')}
           </div>
         </div>
 
@@ -179,9 +201,9 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
             <span>{t(lang, 'shopEfficiency')}</span>
             <Clock size={16} color="var(--accent-text)" />
           </div>
-          <div className="kpi-value">{formatMoney(economics.profitPerHour, currency)}/h</div>
+          <div className="kpi-value">{fmtMoney(economics.profitPerHour)}/h</div>
           <div className="kpi-sub mono">
-            ~{formatNum(economics.estimatedHours, 1)} h · {formatMoney(economics.profitPerSheet, currency)} / {t(lang, 'sheets')}
+            ~{formatNum(economics.estimatedHours, 1, lang)} h · {fmtMoney(economics.profitPerSheet)} / {t(lang, 'sheets')}
           </div>
         </div>
       </div>
@@ -192,12 +214,19 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
           <h3 className="card-title">
             <Sparkles size={15} color="var(--accent)" /> {t(lang, 'scenarioTitle')}
           </h3>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t(lang, 'scenarioSub')}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t(lang, 'scenarioSub')}</span>
+            {isModifiedFromBase && (
+              <button className="btn btn-sm" onClick={onResetScenario}>
+                {t(lang, 'resetToBase')}
+              </button>
+            )}
+          </div>
         </div>
         <div className="card-body">
           <div className="grid-3">
             {economics.scenarios.map((sc) => {
-              const txt = scenarioText(sc.id);
+              const txt = scenarioText(sc.id, sc.discountPercent);
               return (
                 <div
                   key={sc.id}
@@ -234,7 +263,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                         {t(lang, 'clientPrice')}
                       </div>
                       <div className="mono" style={{ fontSize: 17, fontWeight: 800 }}>
-                        {formatMoney(sc.clientPrice, currency)}
+                        {fmtMoney(sc.clientPrice)}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
@@ -249,7 +278,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                           color: sc.netProfit >= 0 ? 'var(--emerald-text)' : 'var(--rose-text)',
                         }}
                       >
-                        {formatMoney(sc.netProfit, currency)} ({formatNum(sc.marginPercent, 1)}%)
+                        {fmtMoney(sc.netProfit)} ({formatNum(sc.marginPercent, 1, lang)}%)
                       </div>
                     </div>
                   </div>
@@ -258,11 +287,14 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                       className="btn btn-sm"
                       style={{ marginTop: 6 }}
                       onClick={() =>
-                        onSettingsChange({
-                          ...settings,
-                          markupPercent: sc.markupPercent,
-                          discountPercent: sc.discountPercent,
-                        })
+                        onSettingsChange(
+                          {
+                            ...settings,
+                            markupPercent: sc.markupPercent,
+                            discountPercent: sc.discountPercent,
+                          },
+                          false
+                        )
                       }
                     >
                       {t(lang, 'applyScenario')}
@@ -692,6 +724,48 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                 border: '1px solid var(--border)',
                 borderRadius: 9,
                 display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+                <span className="form-label" style={{ margin: 0 }}>{t(lang, 'fxRatesTitle')}</span>
+                <span className="mono" style={{ color: 'var(--text-muted)' }}>
+                  {t(lang, 'fxUpdated')}: {rates.updatedAt}
+                </span>
+              </div>
+              <div className="grid-2" style={{ gap: 10 }}>
+                <div className="form-field">
+                  <label className="form-label">EUR (€)</label>
+                  <NumberInput
+                    className="input input-mono"
+                    min={0.01}
+                    max={100}
+                    value={rates.EUR}
+                    onChange={(v) => onRatesChange({ ...rates, EUR: v, updatedAt: getLocalIsoDate() })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">GBP (£)</label>
+                  <NumberInput
+                    className="input input-mono"
+                    min={0.01}
+                    max={100}
+                    value={rates.GBP}
+                    onChange={(v) => onRatesChange({ ...rates, GBP: v, updatedAt: getLocalIsoDate() })}
+                  />
+                </div>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t(lang, 'usdInputsHint')}</div>
+            </div>
+
+            <div
+              style={{
+                padding: '10px 12px',
+                background: 'var(--bg-elevated)',
+                border: '1px solid var(--border)',
+                borderRadius: 9,
+                display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 gap: 12,
@@ -707,7 +781,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                 {t(lang, 'creditRemnants')}
               </label>
               <span className="mono" style={{ fontSize: 12.5, color: 'var(--emerald-text)', fontWeight: 700 }}>
-                {t(lang, 'savingsLabel')}: {formatMoney(economics.remnantsCreditValue, currency)}
+                {t(lang, 'savingsLabel')}: {fmtMoney(economics.remnantsCreditValue)}
               </span>
             </div>
           </div>

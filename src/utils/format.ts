@@ -1,96 +1,121 @@
-import { CurrencyCode, EconomicsResult, PackingSummary, ProjectData } from '../types';
+import { CurrencyCode, LanguageCode } from '../types';
+import { getLocalIsoDate } from './normalizeProject';
 
-const CURRENCY_CONFIG: Record<CurrencyCode, { symbol: string; rate: number; locale: string }> = {
-  USD: { symbol: '$', rate: 1, locale: 'en-US' },
-  EUR: { symbol: '€', rate: 0.92, locale: 'de-DE' },
-  GBP: { symbol: '£', rate: 0.79, locale: 'en-GB' },
-};
-
-export function formatMoney(amountUsd: number, currency: CurrencyCode): string {
-  const cfg = CURRENCY_CONFIG[currency];
-  const converted = amountUsd * cfg.rate;
-  const formatted = new Intl.NumberFormat(cfg.locale, {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: Math.abs(converted) < 100 ? 2 : 0,
-  }).format(converted);
-
-  return currency === 'EUR' ? `${formatted} ${cfg.symbol}` : `${cfg.symbol}${formatted}`;
+export interface ExchangeRates {
+  EUR: number;
+  GBP: number;
+  updatedAt: string;
 }
 
-export function formatNum(val: number, digits = 1): string {
-  return new Intl.NumberFormat('en-US', {
+export const DEFAULT_EXCHANGE_RATES: ExchangeRates = {
+  EUR: 0.92,
+  GBP: 0.79,
+  updatedAt: getLocalIsoDate(),
+};
+
+const FX_STORAGE_KEY = 'cutcraft_pro_fx_rates_v1';
+
+export function loadExchangeRates(): ExchangeRates {
+  try {
+    const raw = localStorage.getItem(FX_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const eur = Number(parsed?.EUR);
+      const gbp = Number(parsed?.GBP);
+      if (Number.isFinite(eur) && eur > 0 && Number.isFinite(gbp) && gbp > 0) {
+        return {
+          EUR: eur,
+          GBP: gbp,
+          updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : getLocalIsoDate(),
+        };
+      }
+    }
+  } catch {
+    // fallback
+  }
+  return { ...DEFAULT_EXCHANGE_RATES };
+}
+
+export function saveExchangeRates(rates: ExchangeRates): void {
+  try {
+    localStorage.setItem(FX_STORAGE_KEY, JSON.stringify(rates));
+  } catch {
+    // ignore
+  }
+}
+
+export const LANG_LOCALE: Record<LanguageCode, string> = {
+  en: 'en-US',
+  de: 'de-DE',
+  es: 'es-ES',
+  fr: 'fr-FR',
+};
+
+export function getCurrencyRate(currency: CurrencyCode, rates?: ExchangeRates): number {
+  if (currency === 'USD') return 1;
+  const r = rates ?? DEFAULT_EXCHANGE_RATES;
+  return currency === 'EUR' ? r.EUR : r.GBP;
+}
+
+export function getCurrencySymbol(currency: CurrencyCode): string {
+  return currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '£';
+}
+
+export interface FormatMoneyOptions {
+  exactDecimals?: boolean;
+  rates?: ExchangeRates;
+  lang?: LanguageCode;
+}
+
+export function formatMoney(
+  amountUsd: number,
+  currency: CurrencyCode,
+  opts?: FormatMoneyOptions
+): string {
+  const rate = getCurrencyRate(currency, opts?.rates);
+  const symbol = getCurrencySymbol(currency);
+  const locale = opts?.lang ? LANG_LOCALE[opts.lang] : currency === 'EUR' ? 'de-DE' : currency === 'GBP' ? 'en-GB' : 'en-US';
+  const converted = amountUsd * rate;
+  const safeVal = Object.is(converted, -0) ? 0 : converted;
+  const isNeg = safeVal < -0.0001;
+  const absVal = Math.abs(safeVal);
+
+  const exact = opts?.exactDecimals ?? false;
+  const formatted = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: exact ? 2 : 0,
+    maximumFractionDigits: exact ? 2 : absVal < 100 ? 2 : 0,
+  }).format(absVal);
+
+  const sign = isNeg ? '-' : '';
+  return currency === 'EUR' ? `${sign}${formatted} ${symbol}` : `${sign}${symbol}${formatted}`;
+}
+
+/** Форматирует уже сконвертированную сумму в целевой валюте (ровно 2 знака). */
+export function formatDisplayCurrency(
+  amountInCurrency: number,
+  currency: CurrencyCode,
+  lang: LanguageCode = 'en'
+): string {
+  const symbol = getCurrencySymbol(currency);
+  const safeVal = Object.is(amountInCurrency, -0) ? 0 : amountInCurrency;
+  const isNeg = safeVal < -0.0001;
+  const absVal = Math.abs(safeVal);
+  const formatted = new Intl.NumberFormat(LANG_LOCALE[lang], {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(absVal);
+  const sign = isNeg ? '-' : '';
+  return currency === 'EUR' ? `${sign}${formatted} ${symbol}` : `${sign}${symbol}${formatted}`;
+}
+
+export function formatNum(val: number, digits = 1, lang: LanguageCode = 'en'): string {
+  return new Intl.NumberFormat(LANG_LOCALE[lang], {
     minimumFractionDigits: 0,
     maximumFractionDigits: digits,
   }).format(val);
 }
 
-export function exportProjectCsv(
-  project: ProjectData,
-  packing: PackingSummary,
-  econ: EconomicsResult,
-  currency: CurrencyCode
-): void {
-  const matMap = new Map(project.materials.map((m) => [m.id, m.name]));
-  const rows: string[][] = [
-    ['CUTTING LIST & BOM', project.name],
-    ['Part Name', 'Material', 'Length (mm)', 'Width (mm)', 'Qty', 'Rotate', 'Edge T', 'Edge B', 'Edge L', 'Edge R'],
-  ];
-
-  for (const p of project.parts) {
-    rows.push([
-      p.name,
-      matMap.get(p.materialId) ?? p.materialId,
-      String(p.width),
-      String(p.height),
-      String(p.qty),
-      p.allowRotate ? 'Yes' : 'No',
-      p.edges.top,
-      p.edges.bottom,
-      p.edges.left,
-      p.edges.right,
-    ]);
-  }
-
-  rows.push([]);
-  rows.push(['HARDWARE', 'Category', 'Qty', 'Unit', 'Unit Price', 'Total']);
-  for (const h of project.hardware) {
-    rows.push([
-      h.name,
-      h.category,
-      String(h.qty),
-      h.unit,
-      formatMoney(h.unitPrice, currency),
-      formatMoney(h.qty * h.unitPrice, currency),
-    ]);
-  }
-
-  rows.push([]);
-  rows.push(['PRODUCTION & ECONOMICS SUMMARY']);
-  rows.push(['Total Sheets', String(packing.totalSheets)]);
-  rows.push(['Average Yield (%)', formatNum(packing.avgUtilizationPercent, 1)]);
-  rows.push(['Total Cut Length (m)', formatNum(packing.totalCutLengthM, 1)]);
-  rows.push(['Total Edge Banding (m)', formatNum(econ.edges.totalMeters, 1)]);
-  rows.push(['Total Cost', formatMoney(econ.baseCost, currency)]);
-  rows.push(['Client Price', formatMoney(econ.clientPrice, currency)]);
-  rows.push(['Net Profit', formatMoney(econ.netProfit, currency)]);
-  rows.push(['Net Margin (%)', formatNum(econ.marginPercent, 1)]);
-
-  const csvContent =
-    '\uFEFF' +
-    rows
-      .map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `cutcraft-${project.proposal.orderNumber || 'order'}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-export function exportProjectJson(project: ProjectData): void {
+export function exportProjectJson(project: { proposal: { orderNumber?: string } }): void {
   const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

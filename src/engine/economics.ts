@@ -82,7 +82,8 @@ export function calculateEconomics(
   packing: PackingSummary,
   parts: PartItem[],
   hardware: HardwareItem[],
-  settings: EconomicsSettings
+  settings: EconomicsSettings,
+  baseScenario?: { markupPercent: number; discountPercent: number }
 ): EconomicsResult {
   let sheetsGrossCost = 0;
   let remnantsCreditValue = 0;
@@ -204,10 +205,30 @@ export function calculateEconomics(
     };
   };
 
+  const baseM = baseScenario?.markupPercent ?? settings.markupPercent;
+  const baseD = baseScenario?.discountPercent ?? settings.discountPercent;
+  const aggDiscount = Math.min(25, baseD + 7);
+  const premMarkup = baseM + 15;
+
   const scenarios: ScenarioComparison[] = [
-    buildScenario('aggressive', settings.markupPercent, Math.min(25, settings.discountPercent + 7)),
-    buildScenario('current', settings.markupPercent, settings.discountPercent, true),
-    buildScenario('premium', settings.markupPercent + 15, 0),
+    buildScenario(
+      'aggressive',
+      baseM,
+      aggDiscount,
+      settings.markupPercent === baseM && settings.discountPercent === aggDiscount && aggDiscount !== baseD
+    ),
+    buildScenario(
+      'current',
+      baseM,
+      baseD,
+      settings.markupPercent === baseM && settings.discountPercent === baseD
+    ),
+    buildScenario(
+      'premium',
+      premMarkup,
+      0,
+      settings.markupPercent === premMarkup && settings.discountPercent === 0
+    ),
   ];
 
   const sensitivity: SensitivityPoint[] = [0, 3, 5, 8, 10, 12, 15, 20, 25].map((d) => {

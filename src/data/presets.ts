@@ -261,7 +261,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
       prepaymentPercent: 50,
       accentColor: '#d97706',
       notes:
-        'Includes 5-axis CNC nesting, PUR waterproof edge banding, pre-drilling for Blum hardware, white-glove delivery, and installation. Countertops and appliances are quoted separately.',
+        'Includes panel cutting, edge banding, hardware drilling, delivery, and installation. Countertops and appliances are quoted separately.',
     },
   },
   {
@@ -418,7 +418,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
       prepaymentPercent: 50,
       accentColor: '#0f766e',
       notes:
-        'Heavy-duty Hettich TopLine XL silent sliding system. Complimentary laser measurement and 30-day post-install door alignment included.',
+        'Includes Hettich TopLine XL sliding track system, site measurement, and post-install door alignment.',
     },
   },
   {

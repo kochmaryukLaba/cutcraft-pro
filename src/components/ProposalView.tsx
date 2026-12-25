@@ -18,9 +18,17 @@ import {
   ProjectData,
   ProposalMeta,
 } from '../types';
-import { exportProjectCsv, exportProjectJson, formatMoney, formatNum } from '../utils/format';
-import { t } from '../utils/i18n';
 import { resolveMachine } from '../engine/packer';
+import {
+  ExchangeRates,
+  exportProjectJson,
+  formatDisplayCurrency,
+  formatNum,
+} from '../utils/format';
+import { exportProjectCsv } from '../utils/csv';
+import { buildQuoteTotals } from '../utils/quoteCalc';
+import { encodeCode128B } from '../utils/code128';
+import { TAX_LABELS, t } from '../utils/i18n';
 import { SheetSvg } from './SheetSvg';
 import { UnplacedAlert } from './UnplacedAlert';
 import { NumberInput } from './NumberInput';
@@ -30,6 +38,7 @@ interface ProposalViewProps {
   packing: PackingSummary;
   economics: EconomicsResult;
   currency: CurrencyCode;
+  rates: ExchangeRates;
   lang: LanguageCode;
   onProposalChange: (next: ProposalMeta) => void;
 }
@@ -49,6 +58,22 @@ const MiniEdgeIcon: React.FC<{ edges: PartEdges }> = ({ edges }) => {
   );
 };
 
+const Code128Svg: React.FC<{ value: string }> = ({ value }) => {
+  const { totalModules, bars } = encodeCode128B(value);
+  return (
+    <svg
+      viewBox={`0 0 ${totalModules} 22`}
+      preserveAspectRatio="none"
+      style={{ width: '100%', height: 22, display: 'block' }}
+      aria-label={`Barcode ${value}`}
+    >
+      {bars.map((b, i) => (
+        <rect key={i} x={b.x} y={0} width={b.w} height={22} fill="#0f172a" />
+      ))}
+    </svg>
+  );
+};
+
 const DATE_LOCALE: Record<LanguageCode, string> = {
   en: 'en-US',
   de: 'de-DE',
@@ -61,6 +86,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
   packing,
   economics,
   currency,
+  rates,
   lang,
   onProposalChange,
 }) => {
@@ -79,26 +105,8 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
     year: 'numeric',
   });
 
-  const prepaymentAmount = economics.clientPrice * (meta.prepaymentPercent / 100);
-  const balanceAmount = economics.clientPrice - prepaymentAmount;
-
-  const ratio = economics.baseCost > 0 ? economics.clientPrice / economics.baseCost : 1;
-  const clientMaterialsPrice =
-    (economics.sheetsNetCost + economics.edges.totalEdgeMaterialCost + economics.overheadCost * 0.5) *
-    ratio;
-  const clientHardwarePrice = economics.hardwareCost * ratio;
-  const clientProductionPrice =
-    (economics.productionTotalCost - economics.deliveryAndInstallCost + economics.overheadCost * 0.5) *
-    ratio;
-  const clientDeliveryPrice = Math.max(
-    0,
-    economics.clientPrice - clientMaterialsPrice - clientHardwarePrice - clientProductionPrice
-  );
-
-  const handlePrint = () => {
-    if (packing.totalUnplaced > 0 && !window.confirm(t(lang, 'unplacedPrintConfirm'))) return;
-    window.print();
-  };
+  const quote = buildQuoteTotals(project, economics, currency, rates);
+  const fmtDisp = (val: number) => formatDisplayCurrency(val, currency, lang);
 
   const matMap = new Map(project.materials.map((m) => [m.id, m]));
 
@@ -112,9 +120,45 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
     )
   );
 
+  const handlePrint = () => {
+    if (packing.totalUnplaced > 0) {
+      const msg = t(lang, 'unplacedPrintConfirm').replace('{n}', String(packing.totalUnplaced));
+      if (!window.confirm(msg)) return;
+    }
+    window.print();
+  };
+
+  const renderQuoteLineLabel = (id: 'materials' | 'hardware' | 'production' | 'delivery') => {
+    switch (id) {
+      case 'materials':
+        return {
+          title: t(lang, 'quoteLineMaterials'),
+          desc: `${packing.byMaterial.length} ${t(lang, 'colMaterial').toLowerCase()}, ${formatNum(economics.edges.totalMeters, 1, lang)} m ${t(lang, 'edgeBanding').toLowerCase()}`,
+        };
+      case 'hardware':
+        return {
+          title: t(lang, 'quoteLineHardware'),
+          desc:
+            project.hardware.map((h) => h.name.split('(')[0].trim()).slice(0, 4).join(', ') +
+            (project.hardware.length > 4 ? ` + ${project.hardware.length - 4}` : ''),
+        };
+      case 'production':
+        return {
+          title: t(lang, 'quoteLineProduction'),
+          desc: `${packing.totalPartsPlaced} ${t(lang, 'parts')}, ${formatNum(packing.totalCutLengthM, 1, lang)} m ${t(lang, 'cutLength').toLowerCase()}`,
+        };
+      case 'delivery':
+        return {
+          title: t(lang, 'quoteLineDelivery'),
+          desc: t(lang, 'quoteLineDeliveryDesc'),
+        };
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <UnplacedAlert packing={packing} lang={lang} showPriceNote />
+
       <div className="card no-print">
         <div className="card-header">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -144,7 +188,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
             </button>
             <button
               className="btn btn-sm"
-              onClick={() => exportProjectCsv(project, packing, economics, currency)}
+              onClick={() => exportProjectCsv(project, packing, economics, currency, rates, lang)}
             >
               <FileSpreadsheet size={14} /> CSV
             </button>
@@ -169,11 +213,11 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 />
               </div>
               <div className="form-field">
-                <label className="form-label">Company Phone</label>
+                <label className="form-label">{t(lang, 'companySubtitleLabel')}</label>
                 <input
                   className="input"
-                  value={meta.companyPhone}
-                  onChange={(e) => updateMeta('companyPhone', e.target.value)}
+                  value={meta.companySubtitle}
+                  onChange={(e) => updateMeta('companySubtitle', e.target.value)}
                 />
               </div>
               <div className="form-field">
@@ -192,12 +236,46 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                   />
                 </div>
               </div>
+
+              <div className="form-field">
+                <label className="form-label">Company Phone</label>
+                <input
+                  className="input"
+                  value={meta.companyPhone}
+                  onChange={(e) => updateMeta('companyPhone', e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">{t(lang, 'companyEmailLabel')}</label>
+                <input
+                  className="input"
+                  value={meta.companyEmail}
+                  onChange={(e) => updateMeta('companyEmail', e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">{t(lang, 'managerLabel')}</label>
+                <input
+                  className="input"
+                  value={meta.managerName}
+                  onChange={(e) => updateMeta('managerName', e.target.value)}
+                />
+              </div>
+
               <div className="form-field">
                 <label className="form-label">{t(lang, 'customerLabel')}</label>
                 <input
                   className="input"
                   value={meta.clientName}
                   onChange={(e) => updateMeta('clientName', e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">{t(lang, 'clientPhoneLabel')}</label>
+                <input
+                  className="input"
+                  value={meta.clientPhone}
+                  onChange={(e) => updateMeta('clientPhone', e.target.value)}
                 />
               </div>
               <div className="form-field">
@@ -208,6 +286,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                   onChange={(e) => updateMeta('projectTitle', e.target.value)}
                 />
               </div>
+
               <div className="form-field">
                 <label className="form-label">Order #</label>
                 <input
@@ -281,9 +360,9 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
               </div>
               <div style={{ textAlign: 'right', fontSize: 12.5, color: '#475569', lineHeight: 1.65 }}>
                 <div><b>Date:</b> {today}</div>
-                <div><b>Tel:</b> {meta.companyPhone}</div>
-                <div><b>Email:</b> {meta.companyEmail}</div>
-                <div><b>Manager:</b> {meta.managerName}</div>
+                {meta.companyPhone && <div><b>Tel:</b> {meta.companyPhone}</div>}
+                {meta.companyEmail && <div><b>Email:</b> {meta.companyEmail}</div>}
+                {meta.managerName && <div><b>{t(lang, 'managerLabel')}:</b> {meta.managerName}</div>}
               </div>
             </div>
 
@@ -303,8 +382,8 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 <div style={{ fontSize: 11, textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>
                   {t(lang, 'customerLabel')}
                 </div>
-                <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{meta.clientName}</div>
-                <div style={{ fontSize: 13, color: '#475569' }}>{meta.clientPhone}</div>
+                <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{meta.clientName || '—'}</div>
+                {meta.clientPhone && <div style={{ fontSize: 13, color: '#475569' }}>{meta.clientPhone}</div>}
               </div>
               <div>
                 <div style={{ fontSize: 11, textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>
@@ -335,7 +414,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                     <td className="mono">{m.material.code}</td>
                     <td>{m.material.thickness} mm</td>
                     <td className="mono" style={{ textAlign: 'right' }}>
-                      {formatNum(m.totalUsedAreaM2, 2)} m² ({m.sheets.length} {t(lang, 'sheets')})
+                      {formatNum(m.totalUsedAreaM2, 2, lang)} m² ({m.sheets.length} {t(lang, 'sheets')})
                     </td>
                   </tr>
                 ))}
@@ -346,47 +425,42 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
             <table className="doc-table">
               <thead>
                 <tr>
-                  <th>Scope Item</th>
-                  <th>Specification</th>
+                  <th>{t(lang, 'colStage')}</th>
+                  <th>{t(lang, 'colVolume')}</th>
                   <th style={{ textAlign: 'right', width: 160 }}>{t(lang, 'colTotal')}</th>
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td style={{ fontWeight: 600 }}>Sheet Panels & PUR Edge Banding</td>
-                  <td>
-                    {packing.byMaterial.length} panel types, {formatNum(economics.edges.totalMeters, 1)} m edge banding
+                {quote.lines.map((line) => {
+                  const info = renderQuoteLineLabel(line.id);
+                  return (
+                    <tr key={line.id}>
+                      <td style={{ fontWeight: 600 }}>{info.title}</td>
+                      <td>{info.desc}</td>
+                      <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
+                        {fmtDisp(line.amountDisplay)}
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr style={{ background: '#f8fafc' }}>
+                  <td colSpan={2} style={{ textAlign: 'right', fontWeight: 600, color: '#475569' }}>
+                    {t(lang, 'subtotalExTax')}
                   </td>
                   <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
-                    {formatMoney(clientMaterialsPrice, currency)}
+                    {fmtDisp(quote.subtotalExTaxDisplay)}
                   </td>
                 </tr>
-                <tr>
-                  <td style={{ fontWeight: 600 }}>Architectural Hardware & Fittings</td>
-                  <td>
-                    {project.hardware.map((h) => h.name.split('(')[0].trim()).slice(0, 4).join(', ')}
-                    {project.hardware.length > 4 ? ` + ${project.hardware.length - 4} more` : ''}
-                  </td>
-                  <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
-                    {formatMoney(clientHardwarePrice, currency)}
-                  </td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 600 }}>CNC Nesting, Drilling & Shop Assembly</td>
-                  <td>
-                    Precision nesting ({packing.totalPartsPlaced} {t(lang, 'parts')}), CNC boring, QC pre-assembly
-                  </td>
-                  <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
-                    {formatMoney(clientProductionPrice, currency)}
-                  </td>
-                </tr>
-                <tr>
-                  <td style={{ fontWeight: 600 }}>White-Glove Delivery & Installation</td>
-                  <td>On-site assembly, laser leveling, hinge adjustment & cleanup</td>
-                  <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
-                    {formatMoney(clientDeliveryPrice, currency)}
-                  </td>
-                </tr>
+                {project.economics.taxMode !== 'none' && (
+                  <tr style={{ background: '#f8fafc' }}>
+                    <td colSpan={2} style={{ textAlign: 'right', fontWeight: 600, color: '#475569' }}>
+                      {t(lang, 'taxLine')} ({TAX_LABELS[project.economics.taxMode][lang]})
+                    </td>
+                    <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
+                      {fmtDisp(quote.taxDisplay)}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
 
@@ -394,14 +468,13 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
               <div>
                 <div style={{ fontSize: 13, color: '#475569' }}>
                   {t(lang, 'paymentTerms')}: <b>{meta.prepaymentPercent}%</b> {t(lang, 'deposit')} (
-                  {formatMoney(prepaymentAmount, currency)}) · <b>{100 - meta.prepaymentPercent}%</b>{' '}
-                  {t(lang, 'balance')} ({formatMoney(balanceAmount, currency)})
+                  {fmtDisp(quote.prepaymentDisplay)}) · <b>{100 - meta.prepaymentPercent}%</b>{' '}
+                  {t(lang, 'balance')} ({fmtDisp(quote.balanceDisplay)})
                 </div>
                 {project.economics.discountPercent > 0 && (
                   <div style={{ fontSize: 12.5, color: '#059669', fontWeight: 600, marginTop: 4 }}>
                     <CheckCircle2 size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                    Includes {project.economics.discountPercent}% client discount (saving{' '}
-                    {formatMoney(economics.discountAmount, currency)})
+                    {t(lang, 'discount')}: {project.economics.discountPercent}% ({fmtDisp(quote.discountDisplay)})
                   </div>
                 )}
               </div>
@@ -410,7 +483,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                   {t(lang, 'totalPayable')}
                 </div>
                 <div className="mono" style={{ fontSize: 28, fontWeight: 800, color: accent }}>
-                  {formatMoney(economics.clientPrice, currency)}
+                  {fmtDisp(quote.totalDisplay)}
                 </div>
               </div>
             </div>
@@ -450,17 +523,17 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 <div style={{ color: '#475569', fontSize: 13 }}>
                   {t(lang, 'kerf')}: {project.cutting.kerf} mm · {t(lang, 'trim')}: {project.cutting.trim} mm ·{' '}
                   {packing.totalSheets} {t(lang, 'sheets')} · {t(lang, 'cutLength')}:{' '}
-                  {formatNum(packing.totalCutLengthM, 1)} m
+                  {formatNum(packing.totalCutLengthM, 1, lang)} m
                 </div>
               </div>
               <div style={{ textAlign: 'right', fontSize: 12.5, color: '#475569' }}>
-                <div><b>Issued:</b> {today}</div>
-                <div><b>Due:</b> {meta.productionDays} {t(lang, 'days')}</div>
-                <div><b>Engineer:</b> {meta.managerName}</div>
+                <div><b>Date:</b> {today}</div>
+                <div><b>{t(lang, 'leadTime')}:</b> {meta.productionDays} {t(lang, 'days')}</div>
+                <div><b>{t(lang, 'managerLabel')}:</b> {meta.managerName}</div>
               </div>
             </div>
 
-            <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>1. Cut List & Edge Banding Schedule</h3>
+            <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>1. {t(lang, 'cutListTitle')}</h3>
             <table className="doc-table">
               <thead>
                 <tr>
@@ -497,7 +570,9 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
               </tbody>
             </table>
 
-            <h3 style={{ margin: '20px 0 8px', fontSize: 15 }}>{t(lang, resolveMachine(project.cutting) === 'saw' ? 'mapsTitleSaw' : 'mapsTitleNesting')}</h3>
+            <h3 style={{ margin: '20px 0 8px', fontSize: 15 }}>
+              {t(lang, resolveMachine(project.cutting) === 'saw' ? 'mapsTitleSaw' : 'mapsTitleNesting')}
+            </h3>
             {packing.byMaterial.map((m) =>
               m.sheets.map((sh) => (
                 <div
@@ -519,7 +594,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                       {m.sheets.length}
                     </span>
                     <span className="mono">
-                      Yield {formatNum(sh.utilizationPercent, 1)}% · Cut {formatNum(sh.cutLengthM, 1)} m
+                      {formatNum(sh.utilizationPercent, 1, lang)}% · {formatNum(sh.cutLengthM, 1, lang)} m
                     </span>
                   </div>
                   <SheetSvg sheet={sh} material={m.material} printMode remnantLabel={t(lang, 'remnantLabel')} />
@@ -533,66 +608,63 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
           <>
             <div style={{ marginBottom: 16 }}>
               <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
-                {t(lang, 'tabLabels')} — Order #{meta.orderNumber}
+                {t(lang, 'tabLabels')} — #{meta.orderNumber}
               </h2>
               <div style={{ fontSize: 12, color: '#64748b' }}>
-                3-column A4 adhesive grid · {allLabels.length} labels · Blue = 0.4mm PVC, Amber = 2.0mm ABS
+                3×N A4 · {allLabels.length} · 0.4 mm (Blue), 2.0 mm (Amber) · Code 128B
               </div>
             </div>
 
             <div className="labels-grid">
-              {allLabels.map(({ part, material, sheetNumber }) => (
-                <div key={`${material.id}-${sheetNumber}-${part.uid}`} className="part-label-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span
-                      className="mono"
-                      style={{
-                        fontWeight: 800,
-                        fontSize: 12,
-                        background: '#0f172a',
-                        color: '#fff',
-                        padding: '1px 6px',
-                        borderRadius: 4,
-                      }}
-                    >
-                      {part.code}
-                    </span>
-                    <span className="mono" style={{ fontSize: 11, color: '#64748b' }}>
-                      {t(lang, 'sheetWord')} #{sheetNumber} · #{part.labelIndex}
-                    </span>
-                  </div>
+              {allLabels.map(({ part, material, sheetNumber }) => {
+                const barcodeVal = `${meta.orderNumber || 'ORD'}-${part.code}`;
+                return (
+                  <div key={`${material.id}-${sheetNumber}-${part.uid}`} className="part-label-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span
+                        className="mono"
+                        style={{
+                          fontWeight: 800,
+                          fontSize: 12,
+                          background: '#0f172a',
+                          color: '#fff',
+                          padding: '1px 6px',
+                          borderRadius: 4,
+                        }}
+                      >
+                        {part.code}
+                      </span>
+                      <span className="mono" style={{ fontSize: 11, color: '#64748b' }}>
+                        {t(lang, 'sheetWord')} #{sheetNumber} · #{part.labelIndex}
+                      </span>
+                    </div>
 
-                  <div style={{ fontWeight: 700, fontSize: 12.5, lineHeight: 1.25 }}>{part.name}</div>
+                    <div style={{ fontWeight: 700, fontSize: 12.5, lineHeight: 1.25 }}>{part.name}</div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
-                    <div>
-                      <div className="mono" style={{ fontWeight: 800, fontSize: 15 }}>
-                        {part.origWidth} × {part.origHeight} mm
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
+                      <div>
+                        <div className="mono" style={{ fontWeight: 800, fontSize: 15 }}>
+                          {part.origWidth} × {part.origHeight} mm
+                        </div>
+                        <div style={{ fontSize: 10.5, color: '#475569' }}>
+                          {material.code} · {material.thickness} mm
+                        </div>
                       </div>
-                      <div style={{ fontSize: 10.5, color: '#475569' }}>
-                        {material.code} · {material.thickness} mm
+                      <MiniEdgeIcon edges={part.origEdges} />
+                    </div>
+
+                    <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 5 }}>
+                      <Code128Svg value={barcodeVal} />
+                      <div
+                        className="mono"
+                        style={{ textAlign: 'center', fontSize: 9, color: '#475569', marginTop: 2 }}
+                      >
+                        {barcodeVal}
                       </div>
                     </div>
-                    <MiniEdgeIcon edges={part.origEdges} />
                   </div>
-
-                  <div
-                    className="mono"
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      borderTop: '1px solid #e2e8f0',
-                      paddingTop: 4,
-                      fontSize: 9.5,
-                      color: '#64748b',
-                    }}
-                  >
-                    <span>{meta.orderNumber}</span>
-                    <span>|||| ||| || |||| |</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </>
         )}

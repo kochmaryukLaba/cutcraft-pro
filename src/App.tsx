@@ -34,7 +34,14 @@ import { EconomicsDashboard } from './components/EconomicsDashboard';
 import { ProposalView } from './components/ProposalView';
 import { CabinetBuilderModal } from './components/CabinetBuilderModal';
 import { CsvImportModal } from './components/CsvImportModal';
-import { exportProjectJson, formatMoney, formatNum } from './utils/format';
+import {
+  ExchangeRates,
+  exportProjectJson,
+  formatMoney,
+  formatNum,
+  loadExchangeRates,
+  saveExchangeRates,
+} from './utils/format';
 import { STATUS_META, t } from './utils/i18n';
 import {
   createNewProject,
@@ -110,8 +117,16 @@ export const App: React.FC = () => {
   const [stock, setStock] = useState<StockRemnant[]>(loadStock);
   const [activeTab, setActiveTab] = useState<TabKey>('cutting');
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
+  const [rates, setRates] = useState<ExchangeRates>(loadExchangeRates);
   const [lang, setLang] = useState<LanguageCode>('en');
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [baseScenario, setBaseScenario] = useState<{ markupPercent: number; discountPercent: number }>(() => {
+    const first = loadProjects()[0];
+    return {
+      markupPercent: first.economics.markupPercent,
+      discountPercent: first.economics.discountPercent,
+    };
+  });
 
   const [showCabinetModal, setShowCabinetModal] = useState(false);
   const [showCsvModal, setShowCsvModal] = useState(false);
@@ -138,6 +153,18 @@ export const App: React.FC = () => {
     () => projects.find((p) => p.id === activeProjectId) ?? projects[0],
     [projects, activeProjectId]
   );
+
+  useEffect(() => {
+    setBaseScenario({
+      markupPercent: project.economics.markupPercent,
+      discountPercent: project.economics.discountPercent,
+    });
+  }, [project.id]);
+
+  const handleRatesChange = (next: ExchangeRates) => {
+    setRates(next);
+    saveExchangeRates(next);
+  };
 
   useEffect(() => {
     try {
@@ -170,8 +197,15 @@ export const App: React.FC = () => {
   );
 
   const economics = useMemo(
-    () => calculateEconomics(packing, project.parts, project.hardware, project.economics),
-    [packing, project.parts, project.hardware, project.economics]
+    () =>
+      calculateEconomics(
+        packing,
+        project.parts,
+        project.hardware,
+        project.economics,
+        baseScenario
+      ),
+    [packing, project.parts, project.hardware, project.economics, baseScenario]
   );
 
   const handleCreateProject = () => {
@@ -401,12 +435,12 @@ export const App: React.FC = () => {
             </div>
             <div className="sidebar-kpi-row">
               <span>{t(lang, 'clientPrice')}</span>
-              <b>{formatMoney(economics.clientPrice, currency)}</b>
+              <b>{formatMoney(economics.clientPrice, currency, { rates, lang })}</b>
             </div>
             <div className="sidebar-kpi-row">
               <span>{t(lang, 'netProfit')}</span>
               <b style={{ color: economics.netProfit >= 0 ? '#34d399' : '#fb7185' }}>
-                {formatMoney(economics.netProfit, currency)}
+                {formatMoney(economics.netProfit, currency, { rates, lang })}
               </b>
             </div>
           </div>
@@ -557,10 +591,29 @@ export const App: React.FC = () => {
               economics={economics}
               packing={packing}
               currency={currency}
+              rates={rates}
               lang={lang}
-              onSettingsChange={(economicsSettings) =>
-                updateCurrentProject((prev) => ({ ...prev, economics: economicsSettings }))
+              baseScenario={baseScenario}
+              onSettingsChange={(economicsSettings, updateBase) => {
+                if (updateBase) {
+                  setBaseScenario({
+                    markupPercent: economicsSettings.markupPercent,
+                    discountPercent: economicsSettings.discountPercent,
+                  });
+                }
+                updateCurrentProject((prev) => ({ ...prev, economics: economicsSettings }));
+              }}
+              onResetScenario={() =>
+                updateCurrentProject((prev) => ({
+                  ...prev,
+                  economics: {
+                    ...prev.economics,
+                    markupPercent: baseScenario.markupPercent,
+                    discountPercent: baseScenario.discountPercent,
+                  },
+                }))
               }
+              onRatesChange={handleRatesChange}
             />
           )}
 
@@ -570,6 +623,7 @@ export const App: React.FC = () => {
               packing={packing}
               economics={economics}
               currency={currency}
+              rates={rates}
               lang={lang}
               onProposalChange={(proposal) => updateCurrentProject((prev) => ({ ...prev, proposal }))}
             />
