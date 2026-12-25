@@ -550,7 +550,9 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                   <th>#</th>
                   <th>{t(lang, 'colPart')}</th>
                   <th>{t(lang, 'colCode')}</th>
-                  <th style={{ textAlign: 'right' }}>{t(lang, 'colSize')}</th>
+                  <th style={{ textAlign: 'right' }}>
+                    {unit === 'in' ? t(lang, 'colSize').replace('(mm)', '(in)') : t(lang, 'colSize')}
+                  </th>
                   <th style={{ textAlign: 'right' }}>{t(lang, 'colQty')}</th>
                   <th>{t(lang, 'colEdges')}</th>
                 </tr>

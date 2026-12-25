@@ -748,7 +748,9 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                       <th style={{ width: 54 }}>#</th>
                       <th style={{ width: 84 }}>{t(lang, 'colCode')}</th>
                       <th>{t(lang, 'colPart')}</th>
-                      <th style={{ textAlign: 'right' }}>{t(lang, 'colSize')}</th>
+                      <th style={{ textAlign: 'right' }}>
+                        {unit === 'in' ? t(lang, 'colSize').replace('(mm)', '(in)') : t(lang, 'colSize')}
+                      </th>
                       <th style={{ textAlign: 'right' }}>X, Y</th>
                       <th>{t(lang, 'colEdges')}</th>
                     </tr>
