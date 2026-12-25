@@ -53,9 +53,9 @@
   --border: rgba(24, 24, 27, 0.09);
   --border-strong: rgba(24, 24, 27, 0.18);
   --border-subtle: rgba(24, 24, 27, 0.05);
-  --text-main: #18181b;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
+  --text-main: #09090b;
+  --text-secondary: #3f3f46;
+  --text-muted: #52525b;
 
   --accent: #d97706;
   --accent-hover: #b45309;
@@ -639,6 +639,7 @@ table.data-table td {
   padding: 7px 10px;
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
+  color: var(--text-main);
 }
 
 table.data-table tr:last-child td {
