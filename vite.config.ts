@@ -30,14 +30,16 @@ function precachePlugin(): Plugin {
       outDir = resolve(config.root, config.build.outDir);
     },
     closeBundle() {
-      const skip = new Set(['sw.js', 'index.html', '_headers']);
+      const skip = new Set(['sw.js', 'index.html', '_headers', 'wrangler.json']);
       const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
         .filter((f) => f.isFile())
         .map((f) => join(f.parentPath, f.name).slice(outDir.length + 1).replaceAll('\\', '/'))
         .sort();
       const hash = createHash('sha256');
       for (const file of files) hash.update(file).update(readFileSync(join(outDir, file)));
-      const assets = files.filter((f) => !skip.has(f)).map((f) => `, '/${f}'`);
+      // Хостинг может добавить в сборку свои служебные файлы, посетителям они не отдаются
+      const isPublic = (f: string) => !skip.has(f) && !f.split('/').some((p) => p.startsWith('.'));
+      const assets = files.filter(isPublic).map((f) => `, '/${f}'`);
       const swPath = join(outDir, 'sw.js');
       const sw = readFileSync(swPath, 'utf8')
         .replace('__BUILD_HASH__', hash.digest('hex').slice(0, 12))
