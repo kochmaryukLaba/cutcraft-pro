@@ -18,7 +18,7 @@ import {
   ProjectData,
   ProposalMeta,
 } from '../types';
-import { resolveMachine } from '../engine/packer';
+import { getCutDimensions, resolveEdgeThicknessMode, resolveMachine } from '../engine/packer';
 import {
   ExchangeRates,
   exportProjectJson,
@@ -549,13 +549,21 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 {project.parts.map((p, i) => {
                   const mat = matMap.get(p.materialId);
                   const fmtE = (et: string) => (et === 'none' ? '—' : et === 'pvc04' ? '0.4' : '2.0');
+                  const edgeMode = resolveEdgeThicknessMode(project.cutting);
+                  const { cutW, cutH } = getCutDimensions(p, edgeMode);
+                  const differs = cutW !== p.width || cutH !== p.height;
                   return (
                     <tr key={p.id}>
                       <td className="mono">{i + 1}</td>
                       <td style={{ fontWeight: 600 }}>{p.name}</td>
                       <td>{mat?.code ?? p.materialId}</td>
                       <td className="mono" style={{ textAlign: 'right' }}>
-                        {p.width} × {p.height}
+                        {cutW} × {cutH}
+                        {differs && (
+                          <div style={{ fontSize: 10.5, color: '#64748b' }}>
+                            {t(lang, 'finSizeShort')}: {p.width}×{p.height}
+                          </div>
+                        )}
                       </td>
                       <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
                         {p.qty}
@@ -646,6 +654,12 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                         <div className="mono" style={{ fontWeight: 800, fontSize: 15 }}>
                           {part.origWidth} × {part.origHeight} mm
                         </div>
+                        {(part.origWidth !== part.finishedWidth ||
+                          part.origHeight !== part.finishedHeight) && (
+                          <div className="mono" style={{ fontSize: 10, color: '#64748b' }}>
+                            {t(lang, 'finSizeShort')}: {part.finishedWidth}×{part.finishedHeight}
+                          </div>
+                        )}
                         <div style={{ fontSize: 10.5, color: '#475569' }}>
                           {material.code} · {material.thickness} mm
                         </div>

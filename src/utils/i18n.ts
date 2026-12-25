@@ -335,6 +335,11 @@ const EN = {
   dateLabel: 'Date',
   csvDefaultEdge: 'Default Front Edge',
   csvParsedLines: 'Parsed lines',
+  edgeModeLabel: 'Part Dimensions',
+  edgeModeCut: 'Cut size (as entered)',
+  edgeModeFinished: 'Finished size (deduct edge thickness)',
+  cutSizeShort: 'Cut',
+  finSizeShort: 'Fin',
 };
 
 const DE: typeof EN = {
@@ -587,6 +592,11 @@ const DE: typeof EN = {
   dateLabel: 'Datum',
   csvDefaultEdge: 'Standard-Vorderkante',
   csvParsedLines: 'Erkannte Zeilen',
+  edgeModeLabel: 'Maßangaben',
+  edgeModeCut: 'Zuschnittmaß (wie eingegeben)',
+  edgeModeFinished: 'Fertigmaß (Kantenstärke abziehen)',
+  cutSizeShort: 'Schnitt',
+  finSizeShort: 'Fertig',
 };
 
 const ES: typeof EN = {
@@ -839,6 +849,11 @@ const ES: typeof EN = {
   dateLabel: 'Fecha',
   csvDefaultEdge: 'Canto frontal por defecto',
   csvParsedLines: 'Líneas leídas',
+  edgeModeLabel: 'Medidas de piezas',
+  edgeModeCut: 'Medida de corte (exacta)',
+  edgeModeFinished: 'Medida final (descontar canto)',
+  cutSizeShort: 'Corte',
+  finSizeShort: 'Final',
 };
 
 const FR: typeof EN = {
@@ -1091,6 +1106,11 @@ const FR: typeof EN = {
   dateLabel: 'Date',
   csvDefaultEdge: 'Chant avant par défaut',
   csvParsedLines: 'Lignes lues',
+  edgeModeLabel: 'Cotes des pièces',
+  edgeModeCut: 'Cote de débit (exacte)',
+  edgeModeFinished: 'Cote finie (déduire épaisseur chant)',
+  cutSizeShort: 'Débit',
+  finSizeShort: 'Fini',
 };
 
 const DICTS: Record<LanguageCode, typeof EN> = { en: EN, de: DE, es: ES, fr: FR };

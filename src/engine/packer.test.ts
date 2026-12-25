@@ -9,7 +9,7 @@ import {
   PlacedPart,
   SheetLayout,
 } from '../types';
-import { runPacking } from './packer';
+import { getCutDimensions, runPacking } from './packer';
 
 const NO_EDGES: PartEdges = { top: 'none', bottom: 'none', left: 'none', right: 'none' };
 const EPS = 1e-6;
@@ -215,5 +215,25 @@ describe('unplaced parts', () => {
     const res = runPacking([small], [tiny], cutting({ trim: 300 }));
     expect(res.totalPartsPlaced).toBe(0);
     expect(res.totalUnplaced).toBe(1);
+  });
+});
+
+describe('edge thickness mode (cut vs finished)', () => {
+  it('deducts edge thickness from matching axes in finished mode and preserves finished dimensions', () => {
+    const p = part({
+      width: 720,
+      height: 560,
+      edges: { top: 'pvc20', bottom: 'none', left: 'pvc04', right: 'pvc04' },
+    });
+    expect(getCutDimensions(p, 'cut')).toEqual({ cutW: 720, cutH: 560 });
+    // top (2mm) reduces height -> 558; left+right (0.4+0.4) reduce width -> 719.2
+    expect(getCutDimensions(p, 'finished')).toEqual({ cutW: 719.2, cutH: 558 });
+
+    const res = runPacking([material], [p], cutting({ edgeThicknessMode: 'finished' }));
+    const placed = res.byMaterial[0].sheets[0].parts[0];
+    expect(placed.origWidth).toBe(719.2);
+    expect(placed.origHeight).toBe(558);
+    expect(placed.finishedWidth).toBe(720);
+    expect(placed.finishedHeight).toBe(560);
   });
 });

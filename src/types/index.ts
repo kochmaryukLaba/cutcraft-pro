@@ -51,6 +51,9 @@ export type PackingStrategy = 'auto' | 'maxrects-bssf' | 'maxrects-baf' | 'guill
 /** saw: форматная пила, только сквозные резы; nesting: фрезерный станок с ЧПУ. */
 export type CuttingMachine = 'saw' | 'nesting';
 
+/** cut: размеры в таблице уже пильные; finished: размеры готовой детали (вычесть толщину кромки). */
+export type EdgeThicknessMode = 'cut' | 'finished';
+
 export interface CuttingSettings {
   machine: CuttingMachine;
   kerf: number;
@@ -59,6 +62,7 @@ export interface CuttingSettings {
   respectGrain: boolean;
   minRemnantW: number;
   minRemnantH: number;
+  edgeThicknessMode?: EdgeThicknessMode;
 }
 
 export type TaxMode = 'none' | 'sales8' | 'vat19' | 'vat20' | 'vat21';
@@ -139,6 +143,8 @@ export interface PlacedPart {
   height: number;
   origWidth: number;
   origHeight: number;
+  finishedWidth: number;
+  finishedHeight: number;
   rotated: boolean;
   edges: PartEdges; // как деталь лежит на листе (с учётом поворота)
   origEdges: PartEdges; // относительно origWidth × origHeight

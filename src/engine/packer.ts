@@ -1,6 +1,8 @@
 import {
   CuttingMachine,
   CuttingSettings,
+  EdgeThicknessMode,
+  EdgeType,
   MaterialPackingResult,
   MaterialSheet,
   PackingSummary,
@@ -12,6 +14,35 @@ import {
   StrategyBenchmark,
   UnplacedPart,
 } from '../types';
+
+export function edgeThicknessMm(edge: EdgeType): number {
+  if (edge === 'pvc20') return 2;
+  if (edge === 'pvc04') return 0.4;
+  return 0;
+}
+
+export function resolveEdgeThicknessMode(settings: CuttingSettings): EdgeThicknessMode {
+  return settings.edgeThicknessMode === 'finished' ? 'finished' : 'cut';
+}
+
+/** Пильные размеры детали с учётом режима толщины кромки. */
+export function getCutDimensions(
+  part: Pick<PartItem, 'width' | 'height' | 'edges'>,
+  mode: EdgeThicknessMode
+): { cutW: number; cutH: number } {
+  if (mode !== 'finished') {
+    return { cutW: part.width, cutH: part.height };
+  }
+  const cutW = Math.max(
+    10,
+    Math.round((part.width - edgeThicknessMm(part.edges.left) - edgeThicknessMm(part.edges.right)) * 10) / 10
+  );
+  const cutH = Math.max(
+    10,
+    Math.round((part.height - edgeThicknessMm(part.edges.top) - edgeThicknessMm(part.edges.bottom)) * 10) / 10
+  );
+  return { cutW, cutH };
+}
 
 interface Rect {
   x: number;
@@ -27,6 +58,8 @@ interface ExpandedPart {
   name: string;
   w: number;
   h: number;
+  finishedW: number;
+  finishedH: number;
   canRotate: boolean;
   edges: PartEdges;
   colorIndex: number;
@@ -221,6 +254,8 @@ function packMaxRects(
       height: bp.h - kerf,
       origWidth: part.w,
       origHeight: part.h,
+      finishedWidth: part.finishedW,
+      finishedHeight: part.finishedH,
       rotated: bp.rotated,
       edges: bp.rotated ? rotateEdges(part.edges) : part.edges,
       origEdges: part.edges,
@@ -317,6 +352,8 @@ function packGuillotine(
       height: ph,
       origWidth: part.w,
       origHeight: part.h,
+      finishedWidth: part.finishedW,
+      finishedHeight: part.finishedH,
       rotated: bestRotated,
       edges: bestRotated ? rotateEdges(part.edges) : part.edges,
       origEdges: part.edges,
@@ -520,10 +557,13 @@ function packMaterial(
   const expanded: ExpandedPart[] = [];
   const unplacedParts: PartItem[] = [];
 
+  const edgeMode = resolveEdgeThicknessMode(settings);
+
   materialParts.forEach((part, idx) => {
+    const { cutW, cutH } = getCutDimensions(part, edgeMode);
     const canRotate = part.allowRotate || (material.hasGrain && !settings.respectGrain);
-    const fitsNormal = part.width <= usableW && part.height <= usableH;
-    const fitsRotated = canRotate && part.height <= usableW && part.width <= usableH;
+    const fitsNormal = cutW <= usableW && cutH <= usableH;
+    const fitsRotated = canRotate && cutH <= usableW && cutW <= usableH;
 
     if (!fitsNormal && !fitsRotated) {
       unplacedParts.push(part);
@@ -537,8 +577,10 @@ function packMaterial(
         partId: part.id,
         code: part.qty > 1 ? `${codePrefix}.${q + 1}` : codePrefix,
         name: part.name,
-        w: part.width,
-        h: part.height,
+        w: cutW,
+        h: cutH,
+        finishedW: part.width,
+        finishedH: part.height,
         canRotate,
         edges: part.edges,
         colorIndex: idx,

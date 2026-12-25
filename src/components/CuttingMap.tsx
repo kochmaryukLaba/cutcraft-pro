@@ -15,6 +15,7 @@ import {
   CurrencyCode,
   CuttingMachine,
   CuttingSettings,
+  EdgeThicknessMode,
   LanguageCode,
   PackingStrategy,
   PackingSummary,
@@ -22,7 +23,7 @@ import {
 } from '../types';
 import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
 import { t } from '../utils/i18n';
-import { countAutoVariants, resolveMachine } from '../engine/packer';
+import { countAutoVariants, resolveEdgeThicknessMode, resolveMachine } from '../engine/packer';
 import { SheetSvg } from './SheetSvg';
 import { UnplacedAlert } from './UnplacedAlert';
 import { NumberInput } from './NumberInput';
@@ -287,6 +288,20 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                     onChange={(v) => updateSetting('minRemnantH', v)}
                   />
                 </div>
+              </div>
+
+              <div className="form-field">
+                <label className="form-label">{t(lang, 'edgeModeLabel')}</label>
+                <select
+                  className="select"
+                  value={resolveEdgeThicknessMode(settings)}
+                  onChange={(e) =>
+                    updateSetting('edgeThicknessMode', e.target.value as EdgeThicknessMode)
+                  }
+                >
+                  <option value="cut">{t(lang, 'edgeModeCut')}</option>
+                  <option value="finished">{t(lang, 'edgeModeFinished')}</option>
+                </select>
               </div>
 
               <label
