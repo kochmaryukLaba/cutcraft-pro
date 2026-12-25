@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, X, Upload, FileUp } from 'lucide-react';
 import { EdgeType, LanguageCode, MaterialSheet, PartItem } from '../types';
 import { parsePartsCsv } from '../utils/csv';
@@ -25,6 +25,21 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   const [rawText, setRawText] = useState<string>(SAMPLE_CSV);
   const [targetMatId, setTargetMatId] = useState<string>(materials[0]?.id ?? '');
   const [defaultEdge, setDefaultEdge] = useState<EdgeType>('pvc20');
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const backdropDownRef = useRef(false);
+
+  useEffect(() => {
+    const prevFocus = document.activeElement as HTMLElement | null;
+    modalRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      prevFocus?.focus?.();
+    };
+  }, [onClose]);
 
   const { parts: parsed, skipped } = useMemo(
     () => parsePartsCsv(rawText, materials, targetMatId, defaultEdge),
@@ -49,14 +64,24 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+      className="modal-backdrop"
+      onPointerDown={(e) => {
+        backdropDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropDownRef.current && e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        ref={modalRef}
+        tabIndex={-1}
         className="modal-box"
         role="dialog"
         aria-modal="true"
         aria-label={t(lang, 'csvTitle')}
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 640 }}
+        style={{ maxWidth: 640, outline: 'none' }}
       >
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -88,8 +113,9 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               </select>
             </div>
             <div className="form-field">
-              <label className="form-label">{t(lang, 'edgeBanding')}</label>
+              <label className="form-label" htmlFor="csv-edge">{t(lang, 'csvDefaultEdge')}</label>
               <select
+                id="csv-edge"
                 className="select"
                 value={defaultEdge}
                 onChange={(e) => setDefaultEdge(e.target.value as EdgeType)}
@@ -131,7 +157,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               fontWeight: 600,
             }}
           >
-            {parsed.length} lines ({parsed.reduce((s, p) => s + p.qty, 0)} {t(lang, 'parts')})
+            {t(lang, 'csvParsedLines')}: {parsed.length} ({parsed.reduce((s, p) => s + p.qty, 0)} {t(lang, 'parts')})
           </div>
 
           {skipped.length > 0 && (

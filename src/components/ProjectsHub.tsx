@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Plus,
   Copy,
@@ -19,7 +19,7 @@ import {
 } from '../types';
 import { runPacking } from '../engine/packer';
 import { calculateEconomics } from '../engine/economics';
-import { formatMoney, formatNum } from '../utils/format';
+import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
 import { STATUS_META, t } from '../utils/i18n';
 
 interface ProjectsHubProps {
@@ -27,6 +27,7 @@ interface ProjectsHubProps {
   activeProjectId: string;
   stock: StockRemnant[];
   currency: CurrencyCode;
+  rates: ExchangeRates;
   lang: LanguageCode;
   onSelectProject: (id: string) => void;
   onCreateProject: () => void;
@@ -42,6 +43,7 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
   activeProjectId,
   stock,
   currency,
+  rates,
   lang,
   onSelectProject,
   onCreateProject,
@@ -51,11 +53,17 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
   onHarvestRemnants,
   onRemoveStockItem,
 }) => {
-  const projectSummaries = projects.map((proj) => {
-    const pack = runPacking(proj.materials, proj.parts, proj.cutting);
-    const econ = calculateEconomics(pack, proj.parts, proj.hardware, proj.economics);
-    return { proj, pack, econ };
-  });
+  const fmtMoney = (usd: number) => formatMoney(usd, currency, { rates, lang });
+
+  const projectSummaries = useMemo(
+    () =>
+      projects.map((proj) => {
+        const pack = runPacking(proj.materials, proj.parts, proj.cutting);
+        const econ = calculateEconomics(pack, proj.parts, proj.hardware, proj.economics);
+        return { proj, pack, econ };
+      }),
+    [projects]
+  );
 
   const totalRevenue = projectSummaries.reduce((s, x) => s + x.econ.clientPrice, 0);
   const totalProfit = projectSummaries.reduce((s, x) => s + x.econ.netProfit, 0);
@@ -79,7 +87,7 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
             <span>{t(lang, 'pipelineRev')}</span>
             <Layers size={16} color="var(--cad-cyan)" />
           </div>
-          <div className="kpi-value">{formatMoney(totalRevenue, currency)}</div>
+          <div className="kpi-value">{fmtMoney(totalRevenue)}</div>
           <div className="kpi-sub">{t(lang, 'pipelineRevSub')}</div>
         </div>
 
@@ -89,10 +97,10 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
             <TrendingUp size={16} color="var(--emerald-text)" />
           </div>
           <div className="kpi-value" style={{ color: 'var(--emerald-text)' }}>
-            {formatMoney(totalProfit, currency)}
+            {fmtMoney(totalProfit)}
           </div>
           <div className="kpi-sub mono">
-            ROS: {formatNum(totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0, 1)}%
+            ROS: {formatNum(totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0, 1, lang)}%
           </div>
         </div>
 
@@ -101,9 +109,9 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
             <span>{t(lang, 'offcutStock')}</span>
             <Archive size={16} color="var(--accent-text)" />
           </div>
-          <div className="kpi-value">{formatMoney(totalStockValue, currency)}</div>
+          <div className="kpi-value">{fmtMoney(totalStockValue)}</div>
           <div className="kpi-sub mono">
-            {stock.length} {t(lang, 'sheets')} · {formatNum(totalStockArea, 2)} m²
+            {stock.length} {t(lang, 'sheets')} · {formatNum(totalStockArea, 2, lang)} m²
           </div>
         </div>
       </div>
@@ -178,7 +186,7 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                       <b>{pack.totalSheets}</b> {t(lang, 'sheets')} · {formatNum(pack.avgUtilizationPercent, 0)}%
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
-                      {formatMoney(econ.clientPrice, currency)}
+                      {fmtMoney(econ.clientPrice)}
                     </td>
                     <td
                       className="mono"
@@ -188,7 +196,7 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                         color: econ.netProfit >= 0 ? 'var(--emerald-text)' : 'var(--rose-text)',
                       }}
                     >
-                      {formatMoney(econ.netProfit, currency)} ({formatNum(econ.marginPercent, 0)}%)
+                      {fmtMoney(econ.netProfit)} ({formatNum(econ.marginPercent, 0, lang)}%)
                     </td>
                     <td>
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
@@ -200,13 +208,20 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                             {t(lang, 'open')}
                           </button>
                         )}
-                        <button className="btn btn-sm" onClick={() => onDuplicateProject(proj.id)}>
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => onDuplicateProject(proj.id)}
+                          title="Duplicate order"
+                          aria-label={`Duplicate ${proj.name}`}
+                        >
                           <Copy size={13} />
                         </button>
                         <button
                           className="btn-danger-ghost"
                           onClick={() => onDeleteProject(proj.id)}
                           disabled={projects.length <= 1}
+                          title="Delete order"
+                          aria-label={`Delete ${proj.name}`}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -270,13 +285,18 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                       className="mono"
                       style={{ textAlign: 'right', color: 'var(--emerald-text)', fontWeight: 700 }}
                     >
-                      {formatMoney(item.estimatedValueUsd, currency)}
+                      {fmtMoney(item.estimatedValueUsd)}
                     </td>
                     <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {item.sourceOrder} · {item.addedAt}
                     </td>
                     <td>
-                      <button className="btn-danger-ghost" onClick={() => onRemoveStockItem(item.id)}>
+                      <button
+                        className="btn-danger-ghost"
+                        onClick={() => onRemoveStockItem(item.id)}
+                        title="Remove offcut"
+                        aria-label={`Remove offcut ${item.materialCode}`}
+                      >
                         <Trash2 size={14} />
                       </button>
                     </td>

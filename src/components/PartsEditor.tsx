@@ -21,7 +21,7 @@ import {
   PartEdges,
   PartItem,
 } from '../types';
-import { formatMoney } from '../utils/format';
+import { ExchangeRates, formatMoney } from '../utils/format';
 import { HARDWARE_CAT_LABELS, t } from '../utils/i18n';
 import { NumberInput } from './NumberInput';
 
@@ -30,6 +30,7 @@ interface PartsEditorProps {
   parts: PartItem[];
   hardware: HardwareItem[];
   currency: CurrencyCode;
+  rates: ExchangeRates;
   lang: LanguageCode;
   onMaterialsChange: (next: MaterialSheet[]) => void;
   onPartsChange: (next: PartItem[]) => void;
@@ -50,6 +51,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   parts,
   hardware,
   currency,
+  rates,
   lang,
   onMaterialsChange,
   onPartsChange,
@@ -58,6 +60,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   onOpenCsvImport,
   onNotifyUndo,
 }) => {
+  const fmtMoney = (usd: number) => formatMoney(usd, currency, { rates, lang });
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMatId, setFilterMatId] = useState<string>('all');
 
@@ -309,6 +312,8 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                       className="btn-danger-ghost"
                       onClick={() => deleteMaterial(m.id)}
                       disabled={materials.length <= 1}
+                      title="Delete material"
+                      aria-label={`Delete ${m.name}`}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -470,6 +475,8 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                         background: p.allowRotate ? 'var(--emerald-soft)' : 'transparent',
                       }}
                       onClick={() => updatePart(p.id, { allowRotate: !p.allowRotate })}
+                      title={t(lang, 'colRotate')}
+                      aria-label={`${t(lang, 'colRotate')} ${p.name}`}
                     >
                       <RotateCw size={13} />
                     </button>
@@ -501,10 +508,20 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: 2 }}>
-                      <button className="btn-danger-ghost" onClick={() => duplicatePart(p)}>
+                      <button
+                        className="btn-danger-ghost"
+                        onClick={() => duplicatePart(p)}
+                        title="Duplicate part"
+                        aria-label={`Duplicate ${p.name}`}
+                      >
                         <Copy size={13} />
                       </button>
-                      <button className="btn-danger-ghost" onClick={() => deletePart(p.id)}>
+                      <button
+                        className="btn-danger-ghost"
+                        onClick={() => deletePart(p.id)}
+                        title="Delete part"
+                        aria-label={`Delete ${p.name}`}
+                      >
                         <Trash2 size={13} />
                       </button>
                     </div>
@@ -522,7 +539,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
           <h2 className="card-title">
             <Wrench size={16} color="var(--accent)" />
             {t(lang, 'hardwareTitle')}
-            <span className="nav-tab-badge">{formatMoney(totalHardwareSum, currency)}</span>
+            <span className="nav-tab-badge">{fmtMoney(totalHardwareSum)}</span>
           </h2>
           <button className="btn btn-sm" onClick={addHardware}>
             <Plus size={14} /> {t(lang, 'addHardware')}
@@ -592,10 +609,15 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                     />
                   </td>
                   <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
-                    {formatMoney(h.qty * h.unitPrice, currency)}
+                    {fmtMoney(h.qty * h.unitPrice)}
                   </td>
                   <td>
-                    <button className="btn-danger-ghost" onClick={() => deleteHardware(h.id)}>
+                    <button
+                      className="btn-danger-ghost"
+                      onClick={() => deleteHardware(h.id)}
+                      title="Delete hardware"
+                      aria-label={`Delete ${h.name}`}
+                    >
                       <Trash2 size={14} />
                     </button>
                   </td>

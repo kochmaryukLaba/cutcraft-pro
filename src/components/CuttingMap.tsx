@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Scissors,
   Sliders,
@@ -20,7 +20,7 @@ import {
   PackingSummary,
   PlacedPart,
 } from '../types';
-import { formatMoney, formatNum } from '../utils/format';
+import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
 import { t } from '../utils/i18n';
 import { countAutoVariants, resolveMachine } from '../engine/packer';
 import { SheetSvg } from './SheetSvg';
@@ -32,6 +32,7 @@ interface CuttingMapProps {
   packing: PackingSummary;
   settings: CuttingSettings;
   currency: CurrencyCode;
+  rates: ExchangeRates;
   lang: LanguageCode;
   onSettingsChange: (next: CuttingSettings) => void;
 }
@@ -41,6 +42,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
   packing,
   settings,
   currency,
+  rates,
   lang,
   onSettingsChange,
 }) => {
@@ -56,6 +58,23 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
   const [showRemnants, setShowRemnants] = useState<boolean>(true);
   const [showEdges, setShowEdges] = useState<boolean>(true);
   const [showGrid, setShowGrid] = useState<boolean>(false);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const didDragRef = useRef<boolean>(false);
+  const pointerDownPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.12 : -0.12;
+      setZoom((z) => Math.min(2.4, Math.max(0.5, +(z + delta).toFixed(2))));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   useEffect(() => {
     setSelectedUid(null);
@@ -98,24 +117,26 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
     setPan({ x: 0, y: 0 });
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
     setDragging(true);
+    didDragRef.current = false;
+    pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
     setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
+    const dx = e.clientX - pointerDownPosRef.current.x;
+    const dy = e.clientY - pointerDownPosRef.current.y;
+    if (Math.hypot(dx, dy) > 4) {
+      didDragRef.current = true;
+    }
     setPan({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
   };
 
-  const handleMouseUp = () => setDragging(false);
-
-  const handleWheel = (e: React.WheelEvent) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.12 : -0.12;
-    setZoom((z) => Math.min(2.4, Math.max(0.5, +(z + delta).toFixed(2))));
-  };
+  const handlePointerUp = () => setDragging(false);
 
   const machine = resolveMachine(settings);
   const isSaw = machine === 'saw';
@@ -146,7 +167,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
           <div>
             <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-main)' }}>
               {packing.totalSavedSheets > 0
-                ? `${t(lang, 'optSaved')} ${packing.totalSavedSheets} ${t(lang, 'optSheetsWord')} — ${formatMoney(packing.totalSavedMoney, currency)}`
+                ? `${t(lang, 'optSaved')} ${packing.totalSavedSheets} ${t(lang, 'optSheetsWord')} — ${formatMoney(packing.totalSavedMoney, currency, { rates, lang })}`
                 : t(lang, 'optActive')}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
@@ -480,15 +501,16 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
             <div className="card-body" style={{ padding: 14 }}>
               {activeSheet && activeMat ? (
                 <div
+                  ref={stageRef}
                   className="cad-stage"
-                  onMouseDown={handleMouseDown}
-                  onMouseMove={handleMouseMove}
-                  onMouseUp={handleMouseUp}
-                  onMouseLeave={handleMouseUp}
-                  onWheel={handleWheel}
+                  style={{ touchAction: 'none' }}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
                 >
                   {selectedPart && (
-                    <div className="cad-inspector" onMouseDown={(e) => e.stopPropagation()}>
+                    <div className="cad-inspector" onPointerDown={(e) => e.stopPropagation()}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                         <div>
                           <span className="badge-tag badge-amber mono">
@@ -502,6 +524,8 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                           className="btn-danger-ghost"
                           onClick={() => setSelectedUid(null)}
                           style={{ padding: 2 }}
+                          title="Close inspector"
+                          aria-label="Close inspector"
                         >
                           <X size={14} />
                         </button>
@@ -520,16 +544,22 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                         }}
                       >
                         <div style={{ whiteSpace: 'nowrap' }}>
-                          Size: <b style={{ color: '#fff' }}>{selectedPart.width}×{selectedPart.height}</b>
+                          {t(lang, 'inspSize')}: <b style={{ color: '#fff' }}>{selectedPart.width}×{selectedPart.height}</b>
                         </div>
                         <div style={{ whiteSpace: 'nowrap' }}>
-                          Area: <b style={{ color: '#fff' }}>{formatNum((selectedPart.width * selectedPart.height) / 1_000_000, 3)} m²</b>
+                          {t(lang, 'inspArea')}:{' '}
+                          <b style={{ color: '#fff' }}>
+                            {formatNum((selectedPart.width * selectedPart.height) / 1_000_000, 3, lang)} m²
+                          </b>
                         </div>
                         <div style={{ whiteSpace: 'nowrap' }}>
                           X / Y: <b style={{ color: '#38bdf8' }}>{Math.round(selectedPart.x)}, {Math.round(selectedPart.y)}</b>
                         </div>
                         <div style={{ whiteSpace: 'nowrap' }}>
-                          Rot: <b style={{ color: selectedPart.rotated ? '#fbbf24' : '#71717a' }}>{selectedPart.rotated ? '90°' : '0°'}</b>
+                          {t(lang, 'inspRot')}:{' '}
+                          <b style={{ color: selectedPart.rotated ? '#fbbf24' : '#71717a' }}>
+                            {selectedPart.rotated ? '90°' : '0°'}
+                          </b>
                         </div>
                       </div>
                       <div className="mono" style={{ marginTop: 8, fontSize: 11, color: '#a1a1aa' }}>
@@ -555,7 +585,10 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                       sheet={activeSheet}
                       material={activeMat.material}
                       selectedUid={selectedPart?.uid}
-                      onSelectPart={(p) => setSelectedUid(p ? p.uid : null)}
+                      onSelectPart={(p) => {
+                        if (didDragRef.current) return;
+                        setSelectedUid(p ? p.uid : null);
+                      }}
                       showRemnants={showRemnants}
                       showEdges={showEdges}
                       showGrid={showGrid}
@@ -564,10 +597,12 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                   </div>
 
                   {/* Floating HUD */}
-                  <div className="cad-hud" onMouseDown={(e) => e.stopPropagation()}>
+                  <div className="cad-hud" onPointerDown={(e) => e.stopPropagation()}>
                     <button
                       className="cad-hud-btn"
                       onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}
+                      title="Zoom out"
+                      aria-label="Zoom out"
                     >
                       <ZoomOut size={14} />
                     </button>
@@ -577,10 +612,17 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                     <button
                       className="cad-hud-btn"
                       onClick={() => setZoom((z) => Math.min(2.4, +(z + 0.15).toFixed(2)))}
+                      title="Zoom in"
+                      aria-label="Zoom in"
                     >
                       <ZoomIn size={14} />
                     </button>
-                    <button className="cad-hud-btn" onClick={resetView}>
+                    <button
+                      className="cad-hud-btn"
+                      onClick={resetView}
+                      title="Reset view"
+                      aria-label="Reset view"
+                    >
                       <Maximize2 size={13} />
                     </button>
 

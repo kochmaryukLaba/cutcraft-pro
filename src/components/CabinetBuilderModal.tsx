@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, X, Sparkles, Plus, Rotate3d } from 'lucide-react';
 import { HardwareItem, LanguageCode, MaterialSheet, PartItem } from '../types';
 import {
@@ -141,6 +141,21 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
   const [pitch, setPitch] = useState(18);
   const [dragging, setDragging] = useState(false);
   const [dragOrigin, setDragOrigin] = useState({ x: 0, y: 0, yaw: -32, pitch: 18 });
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const backdropDownRef = useRef(false);
+
+  useEffect(() => {
+    const prevFocus = document.activeElement as HTMLElement | null;
+    modalRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      prevFocus?.focus?.();
+    };
+  }, [onClose]);
 
   const handleTypeChange = (type: CabinetType) => {
     const p = CABINET_PRESETS[type];
@@ -217,8 +232,25 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
   }, [spec, size, corpusMat, cColor, fColor, yaw, pitch]);
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 940 }}>
+    <div
+      className="modal-backdrop"
+      onPointerDown={(e) => {
+        backdropDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropDownRef.current && e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={modalRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t(lang, 'builderTitle')}
+        className="modal-box"
+        onClick={(e) => e.stopPropagation()}
+        style={{ maxWidth: 940, outline: 'none' }}
+      >
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
             <div className="brand-icon" style={{ width: 34, height: 34 }}>
@@ -229,7 +261,12 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t(lang, 'builderSub')}</div>
             </div>
           </div>
-          <button className="btn-danger-ghost" onClick={onClose}>
+          <button
+            className="btn-danger-ghost"
+            onClick={onClose}
+            title={t(lang, 'cancel')}
+            aria-label={t(lang, 'cancel')}
+          >
             <X size={18} />
           </button>
         </div>
@@ -238,8 +275,9 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
           <div className="grid-2" style={{ alignItems: 'start', gap: 20 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="form-field">
-                <label className="form-label">Cabinet Type</label>
+                <label className="form-label" htmlFor="cab-type">{t(lang, 'cabType')}</label>
                 <select
+                  id="cab-type"
                   className="select"
                   value={spec.type}
                   onChange={(e) => handleTypeChange(e.target.value as CabinetType)}
@@ -253,8 +291,9 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
               </div>
 
               <div className="form-field">
-                <label className="form-label">Module Label</label>
+                <label className="form-label" htmlFor="cab-label">{t(lang, 'cabLabel')}</label>
                 <input
+                  id="cab-label"
                   className="input"
                   value={spec.label}
                   onChange={(e) => setSpec({ ...spec, label: e.target.value })}
@@ -405,19 +444,21 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                   position: 'relative',
                   cursor: dragging ? 'grabbing' : 'grab',
                   userSelect: 'none',
+                  touchAction: 'none',
                   overflow: 'hidden',
                 }}
-                onMouseDown={(e) => {
+                onPointerDown={(e) => {
                   setDragging(true);
                   setDragOrigin({ x: e.clientX, y: e.clientY, yaw, pitch });
+                  e.currentTarget.setPointerCapture(e.pointerId);
                 }}
-                onMouseMove={(e) => {
+                onPointerMove={(e) => {
                   if (!dragging) return;
                   setYaw(dragOrigin.yaw + (e.clientX - dragOrigin.x) * 0.6);
                   setPitch(Math.max(-65, Math.min(65, dragOrigin.pitch + (e.clientY - dragOrigin.y) * 0.45)));
                 }}
-                onMouseUp={() => setDragging(false)}
-                onMouseLeave={() => setDragging(false)}
+                onPointerUp={() => setDragging(false)}
+                onPointerCancel={() => setDragging(false)}
               >
                 <div
                   className="mono"
@@ -442,7 +483,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
 
                 <div
                   style={{ position: 'absolute', bottom: 10, right: 10, display: 'flex', gap: 4 }}
-                  onMouseDown={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
                 >
                   {[
                     { label: 'Iso', y: -32, p: 18 },

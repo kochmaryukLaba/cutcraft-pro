@@ -62,6 +62,34 @@ interface ToastState {
 
 const PROJECTS_STORAGE_KEY = 'cutcraft_pro_workspace_intl_v3';
 const STOCK_STORAGE_KEY = 'cutcraft_pro_stock_intl_v3';
+const UI_PREFS_STORAGE_KEY = 'cutcraft_pro_ui_prefs_v1';
+
+interface UiPrefs {
+  lang: LanguageCode;
+  currency: CurrencyCode;
+  theme: 'dark' | 'light';
+  activeProjectId?: string;
+  activeTab: TabKey;
+}
+
+function loadUiPrefs(): UiPrefs {
+  const defaults: UiPrefs = { lang: 'en', currency: 'USD', theme: 'dark', activeTab: 'cutting' };
+  try {
+    const raw = localStorage.getItem(UI_PREFS_STORAGE_KEY);
+    if (!raw) return defaults;
+    const p = JSON.parse(raw);
+    const lang: LanguageCode = ['en', 'de', 'es', 'fr'].includes(p?.lang) ? p.lang : 'en';
+    const currency: CurrencyCode = ['USD', 'EUR', 'GBP'].includes(p?.currency) ? p.currency : 'USD';
+    const theme: 'dark' | 'light' = p?.theme === 'light' ? 'light' : 'dark';
+    const activeTab: TabKey = ['projects', 'cutting', 'order', 'economics', 'proposal'].includes(p?.activeTab)
+      ? p.activeTab
+      : 'cutting';
+    const activeProjectId = typeof p?.activeProjectId === 'string' ? p.activeProjectId : undefined;
+    return { lang, currency, theme, activeTab, activeProjectId };
+  } catch {
+    return defaults;
+  }
+}
 
 function loadProjects(): ProjectData[] {
   try {
@@ -112,16 +140,28 @@ function loadStock(): StockRemnant[] {
 }
 
 export const App: React.FC = () => {
-  const [projects, setProjects] = useState<ProjectData[]>(loadProjects);
-  const [activeProjectId, setActiveProjectId] = useState<string>(() => loadProjects()[0].id);
+  const initialProjects = useMemo(() => loadProjects(), []);
+  const initialPrefs = useMemo(() => loadUiPrefs(), []);
+
+  const [projects, setProjects] = useState<ProjectData[]>(initialProjects);
+  const [activeProjectId, setActiveProjectId] = useState<string>(() => {
+    if (
+      initialPrefs.activeProjectId &&
+      initialProjects.some((p) => p.id === initialPrefs.activeProjectId)
+    ) {
+      return initialPrefs.activeProjectId;
+    }
+    return initialProjects[0].id;
+  });
   const [stock, setStock] = useState<StockRemnant[]>(loadStock);
-  const [activeTab, setActiveTab] = useState<TabKey>('cutting');
-  const [currency, setCurrency] = useState<CurrencyCode>('USD');
+  const [activeTab, setActiveTab] = useState<TabKey>(initialPrefs.activeTab);
+  const [currency, setCurrency] = useState<CurrencyCode>(initialPrefs.currency);
   const [rates, setRates] = useState<ExchangeRates>(loadExchangeRates);
-  const [lang, setLang] = useState<LanguageCode>('en');
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [lang, setLang] = useState<LanguageCode>(initialPrefs.lang);
+  const [theme, setTheme] = useState<'dark' | 'light'>(initialPrefs.theme);
   const [baseScenario, setBaseScenario] = useState<{ markupPercent: number; discountPercent: number }>(() => {
-    const first = loadProjects()[0];
+    const first =
+      initialProjects.find((p) => p.id === initialPrefs.activeProjectId) ?? initialProjects[0];
     return {
       markupPercent: first.economics.markupPercent,
       discountPercent: first.economics.discountPercent,
@@ -148,6 +188,19 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  useEffect(() => {
+    try {
+      const prefs: UiPrefs = { lang, currency, theme, activeProjectId, activeTab };
+      localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    } catch {
+      // ignore
+    }
+  }, [lang, currency, theme, activeProjectId, activeTab]);
 
   const project = useMemo(
     () => projects.find((p) => p.id === activeProjectId) ?? projects[0],
@@ -544,6 +597,7 @@ export const App: React.FC = () => {
               activeProjectId={project.id}
               stock={stock}
               currency={currency}
+              rates={rates}
               lang={lang}
               onSelectProject={(id) => {
                 setActiveProjectId(id);
@@ -564,6 +618,7 @@ export const App: React.FC = () => {
               packing={packing}
               settings={project.cutting}
               currency={currency}
+              rates={rates}
               lang={lang}
               onSettingsChange={(cutting) => updateCurrentProject((prev) => ({ ...prev, cutting }))}
             />
@@ -575,6 +630,7 @@ export const App: React.FC = () => {
               parts={project.parts}
               hardware={project.hardware}
               currency={currency}
+              rates={rates}
               lang={lang}
               onMaterialsChange={(materials) => updateCurrentProject((prev) => ({ ...prev, materials }))}
               onPartsChange={(parts) => updateCurrentProject((prev) => ({ ...prev, parts }))}

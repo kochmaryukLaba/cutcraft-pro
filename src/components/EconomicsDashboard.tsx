@@ -155,7 +155,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
           </div>
           <div className="kpi-value">{fmtMoney(economics.clientPrice)}</div>
           <div className="kpi-sub">
-            List: <span className="mono">{fmtMoney(economics.priceBeforeDiscount)}</span>
+            {t(lang, 'listPriceLabel')}: <span className="mono">{fmtMoney(economics.priceBeforeDiscount)}</span>
             {settings.discountPercent > 0 ? ` (−${settings.discountPercent}%)` : ''}
           </div>
         </div>
@@ -350,7 +350,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                   );
                 })}
                 <text x={93} y={84} textAnchor="middle" fontSize={10} fill="var(--text-muted)" fontWeight={700}>
-                  {activeSeg ? activeSeg.label.slice(0, 14).toUpperCase() : 'NET MARGIN'}
+                  {activeSeg ? activeSeg.label.slice(0, 14).toUpperCase() : t(lang, 'netMarginLabel')}
                 </text>
                 <text
                   x={93}
@@ -593,7 +593,11 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                       {stageName(st.id)}
                     </td>
                     <td className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {st.metricLabel}
+                      {st.id === 'install'
+                        ? economics.deliveryAndInstallCost > 0
+                          ? t(lang, 'crewLabel')
+                          : t(lang, 'pickupLabel')
+                        : st.metricLabel}
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
                       {formatNum(st.hours, 1)} h
