@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, X, Upload, FileUp } from 'lucide-react';
 import { EdgeType, LanguageCode, MaterialSheet, PartItem } from '../types';
 import { parsePartsCsv } from '../utils/csv';
+import { SECURITY_LIMITS } from '../utils/security';
 import { t } from '../utils/i18n';
 
 interface CsvImportModalProps {
@@ -46,9 +47,17 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
     [rawText, materials, targetMatId, defaultEdge]
   );
 
+  const [fileError, setFileError] = useState<string | null>(null);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > SECURITY_LIMITS.maxImportFileBytes) {
+      setFileError(t(lang, 'fileTooLarge'));
+      e.target.value = '';
+      return;
+    }
+    setFileError(null);
     const reader = new FileReader();
     reader.onload = () => {
       setRawText(String(reader.result ?? ''));
@@ -141,6 +150,12 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               />
             </label>
           </div>
+
+          {fileError && (
+            <div style={{ fontSize: 12, color: 'var(--rose-text)', fontWeight: 600 }}>
+              {fileError}
+            </div>
+          )}
 
           <textarea
             className="input"

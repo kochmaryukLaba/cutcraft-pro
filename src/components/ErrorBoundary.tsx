@@ -23,10 +23,19 @@ export class ErrorBoundary extends React.Component<
   }
 
   handleDownloadBackup = () => {
+    const safeGet = (key: string) => {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    };
     const dump: Record<string, unknown> = {
       exportedAt: new Date().toISOString(),
-      workspace: localStorage.getItem('cutcraft_pro_workspace_intl_v3'),
-      stock: localStorage.getItem('cutcraft_pro_stock_intl_v3'),
+      workspace: safeGet('cutcraft_pro_workspace_intl_v3'),
+      stock: safeGet('cutcraft_pro_stock_intl_v3'),
+      fxRates: safeGet('cutcraft_pro_fx_rates_v1'),
+      uiPrefs: safeGet('cutcraft_pro_ui_prefs_v1'),
     };
     const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

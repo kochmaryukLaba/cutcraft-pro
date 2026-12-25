@@ -9,8 +9,9 @@ import {
   ProjectData,
 } from '../types';
 import { ExchangeRates, formatMoney, formatNum } from './format';
+import { clampText, sanitizeFilename, SECURITY_LIMITS } from './security';
 
-const FORMULA_PREFIX_RE = /^[=+\-@]/;
+const FORMULA_PREFIX_RE = /^[\t\r\n]*[=+\-@]/;
 
 export function sanitizeCsvCell(value: string): string {
   const s = String(value ?? '');
@@ -95,7 +96,7 @@ export function exportProjectCsv(
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `cutcraft-${project.proposal.orderNumber || 'order'}.csv`;
+  a.download = `cutcraft-${sanitizeFilename(project.proposal.orderNumber, 'order')}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -216,7 +217,7 @@ export function parsePartsCsv(
   const parts: PartItem[] = [];
   const skipped: CsvSkippedRow[] = [];
 
-  for (let i = 0; i < rawLines.length; i++) {
+  for (let i = 0; i < rawLines.length && parts.length < SECURITY_LIMITS.maxPartRows; i++) {
     const lineStr = rawLines[i].trim();
     if (!lineStr) continue;
 
@@ -297,11 +298,11 @@ export function parsePartsCsv(
 
     parts.push({
       id: `csv-${Date.now()}-${i}`,
-      name,
+      name: clampText(name),
       materialId: matId,
       width: Math.round(width * 10) / 10,
       height: Math.round(height * 10) / 10,
-      qty: Math.round(qty),
+      qty: Math.min(SECURITY_LIMITS.maxQtyPerRow, Math.round(qty)),
       allowRotate,
       edges,
     });

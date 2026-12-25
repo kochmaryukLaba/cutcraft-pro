@@ -1,4 +1,5 @@
 import { DEFAULT_CUTTING, DEFAULT_ECONOMICS, PRESET_PROJECTS } from '../data/presets';
+import { clampText, sanitizeHexColor, SECURITY_LIMITS } from './security';
 import {
   CuttingMachine,
   CuttingSettings,
@@ -46,8 +47,6 @@ const VALID_TAX_MODES: ReadonlySet<TaxMode> = new Set([
   'vat21',
 ]);
 
-const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-
 export function getLocalIsoDate(date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -59,12 +58,12 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function safeStr(v: unknown, fallback: string): string {
-  return typeof v === 'string' ? v : fallback;
+function safeStr(v: unknown, fallback: string, maxLen: number = SECURITY_LIMITS.maxStringLen): string {
+  return typeof v === 'string' ? clampText(v, maxLen) : fallback;
 }
 
 function safeColor(v: unknown, fallback: string): string {
-  return typeof v === 'string' && HEX_COLOR_RE.test(v.trim()) ? v.trim() : fallback;
+  return sanitizeHexColor(v, fallback);
 }
 
 function safeNum(
@@ -120,7 +119,7 @@ function normalizePart(raw: unknown, idx: number, fallbackMatId: string): PartIt
     materialId: safeStr(raw.materialId, fallbackMatId),
     width: safeNum(raw.width, 400, { min: 10, max: 10000 }),
     height: safeNum(raw.height, 300, { min: 10, max: 10000 }),
-    qty: safeNum(raw.qty, 1, { min: 1, max: 10000, integer: true }),
+    qty: safeNum(raw.qty, 1, { min: 1, max: SECURITY_LIMITS.maxQtyPerRow, integer: true }),
     allowRotate: typeof raw.allowRotate === 'boolean' ? raw.allowRotate : true,
     edges: normalizeEdges(raw.edges),
   };
@@ -209,7 +208,7 @@ function normalizeProposal(raw: unknown, fallbackCompany?: Partial<ProposalMeta>
     warrantyMonths: safeNum(src.warrantyMonths, 24, { min: 0, max: 120, integer: true }),
     prepaymentPercent: safeNum(src.prepaymentPercent, 50, { min: 0, max: 100, integer: true }),
     accentColor: safeColor(src.accentColor, baseCompany.accentColor ?? '#d97706'),
-    notes: safeStr(src.notes, ''),
+    notes: safeStr(src.notes, '', SECURITY_LIMITS.maxNotesLen),
   };
 }
 
@@ -221,18 +220,32 @@ export function normalizeProject(
   if (!Array.isArray(input.materials) || !Array.isArray(input.parts)) return null;
 
   const materials = input.materials
+    .slice(0, SECURITY_LIMITS.maxMaterials)
     .map((m, idx) => normalizeMaterial(m, idx))
     .filter((m): m is MaterialSheet => m !== null);
 
   if (materials.length === 0) return null;
 
   const fallbackMatId = materials[0].id;
-  const parts = input.parts
+  const rawParts = input.parts
+    .slice(0, SECURITY_LIMITS.maxPartRows)
     .map((p, idx) => normalizePart(p, idx, fallbackMatId))
     .filter((p): p is PartItem => p !== null);
 
+  // Ограничиваем суммарное число деталей, чтобы импорт не мог вызвать DoS в 2D-раскрое
+  const parts: PartItem[] = [];
+  let totalPieces = 0;
+  for (const p of rawParts) {
+    const remainingBudget = SECURITY_LIMITS.maxTotalPartPieces - totalPieces;
+    if (remainingBudget <= 0) break;
+    const clampedQty = Math.min(p.qty, remainingBudget);
+    parts.push(clampedQty === p.qty ? p : { ...p, qty: clampedQty });
+    totalPieces += clampedQty;
+  }
+
   const hardware = Array.isArray(input.hardware)
     ? input.hardware
+        .slice(0, SECURITY_LIMITS.maxHardwareRows)
         .map((h, idx) => normalizeHardware(h, idx))
         .filter((h): h is HardwareItem => h !== null)
     : [];

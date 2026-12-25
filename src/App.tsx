@@ -53,6 +53,7 @@ import {
   normalizeProject,
   normalizeStockRemnant,
 } from './utils/normalizeProject';
+import { safeJsonParse, SECURITY_LIMITS } from './utils/security';
 
 type TabKey = 'projects' | 'cutting' | 'order' | 'economics' | 'proposal';
 
@@ -79,13 +80,21 @@ function loadUiPrefs(): UiPrefs {
   try {
     const raw = localStorage.getItem(UI_PREFS_STORAGE_KEY);
     if (!raw) return defaults;
-    const p = JSON.parse(raw);
-    const lang: LanguageCode = ['en', 'de', 'es', 'fr'].includes(p?.lang) ? p.lang : 'en';
-    const currency: CurrencyCode = ['USD', 'EUR', 'GBP'].includes(p?.currency) ? p.currency : 'USD';
+    const p = safeJsonParse(raw) as Record<string, unknown>;
+    const lang: LanguageCode =
+      typeof p?.lang === 'string' && ['en', 'de', 'es', 'fr'].includes(p.lang)
+        ? (p.lang as LanguageCode)
+        : 'en';
+    const currency: CurrencyCode =
+      typeof p?.currency === 'string' && ['USD', 'EUR', 'GBP'].includes(p.currency)
+        ? (p.currency as CurrencyCode)
+        : 'USD';
     const theme: 'dark' | 'light' = p?.theme === 'light' ? 'light' : 'dark';
-    const activeTab: TabKey = ['projects', 'cutting', 'order', 'economics', 'proposal'].includes(p?.activeTab)
-      ? p.activeTab
-      : 'cutting';
+    const activeTab: TabKey =
+      typeof p?.activeTab === 'string' &&
+      ['projects', 'cutting', 'order', 'economics', 'proposal'].includes(p.activeTab)
+        ? (p.activeTab as TabKey)
+        : 'cutting';
     const activeProjectId = typeof p?.activeProjectId === 'string' ? p.activeProjectId : undefined;
     return { lang, currency, theme, activeTab, activeProjectId };
   } catch {
@@ -97,7 +106,7 @@ function loadProjects(): ProjectData[] {
   try {
     const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const parsed = safeJsonParse(raw);
       if (Array.isArray(parsed)) {
         const normalized = parsed
           .map((item) => normalizeProject(item))
@@ -115,7 +124,7 @@ function loadStock(): StockRemnant[] {
   try {
     const raw = localStorage.getItem(STOCK_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const parsed = safeJsonParse(raw);
       if (Array.isArray(parsed)) {
         return parsed
           .map((item, idx) => normalizeStockRemnant(item, idx))
@@ -419,10 +428,15 @@ export const App: React.FC = () => {
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > SECURITY_LIMITS.maxImportFileBytes) {
+      showToast({ message: t(lang, 'fileTooLarge'), tone: 'error' });
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result));
+        const parsed = safeJsonParse(String(reader.result));
         const normalized = normalizeProject(parsed, project.proposal);
         if (!normalized) {
           showToast({ message: t(lang, 'importError'), tone: 'error' });

@@ -28,6 +28,7 @@ import {
 import { exportProjectCsv } from '../utils/csv';
 import { buildQuoteTotals } from '../utils/quoteCalc';
 import { encodeCode128B } from '../utils/code128';
+import { sanitizeHexColor } from '../utils/security';
 import { TAX_LABELS, t } from '../utils/i18n';
 import { SheetSvg } from './SheetSvg';
 import { UnplacedAlert } from './UnplacedAlert';
@@ -94,7 +95,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
   const [showMetaEditor, setShowMetaEditor] = useState<boolean>(false);
 
   const meta = project.proposal;
-  const accent = meta.accentColor || '#d97706';
+  const accent = sanitizeHexColor(meta.accentColor, '#d97706');
   const updateMeta = <K extends keyof ProposalMeta>(key: K, val: ProposalMeta[K]) => {
     onProposalChange({ ...meta, [key]: val });
   };

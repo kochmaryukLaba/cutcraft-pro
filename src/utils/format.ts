@@ -1,5 +1,6 @@
 import { CurrencyCode, LanguageCode } from '../types';
 import { getLocalIsoDate } from './normalizeProject';
+import { safeJsonParse, sanitizeFilename } from './security';
 
 export interface ExchangeRates {
   EUR: number;
@@ -19,7 +20,7 @@ export function loadExchangeRates(): ExchangeRates {
   try {
     const raw = localStorage.getItem(FX_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const parsed = safeJsonParse(raw) as Record<string, unknown>;
       const eur = Number(parsed?.EUR);
       const gbp = Number(parsed?.GBP);
       if (Number.isFinite(eur) && eur > 0 && Number.isFinite(gbp) && gbp > 0) {
@@ -120,7 +121,7 @@ export function exportProjectJson(project: { proposal: { orderNumber?: string } 
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `cutcraft-${project.proposal.orderNumber || 'project'}.json`;
+  a.download = `cutcraft-${sanitizeFilename(project.proposal.orderNumber, 'project')}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }
