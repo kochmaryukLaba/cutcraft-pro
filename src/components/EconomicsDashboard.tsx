@@ -370,7 +370,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                 >
                   {activeSeg
                     ? `${formatNum((activeSeg.value / totalChartVal) * 100, 1)}%`
-                    : `${formatNum(economics.marginPercent, 1)}%`}
+                    : `${formatNum(economics.marginPercent, 1, lang)}%`}
                 </text>
               </svg>
 
@@ -409,7 +409,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                       </span>
                       <span className="mono" style={{ fontWeight: 600, color: 'var(--text-main)' }}>
                         {fmtMoney(seg.value)}{' '}
-                        <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>({formatNum(pct, 1)}%)</span>
+                        <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>({formatNum(pct, 1, lang)}%)</span>
                       </span>
                     </div>
                   );
@@ -425,7 +425,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
               <ShieldAlert size={15} color="var(--accent)" /> {t(lang, 'whatIfTitle')}
             </h3>
             <span className="badge-tag badge-amber mono">
-              {t(lang, 'maxSafeDiscount')}: {formatNum(economics.maxSafeDiscountPercent, 1)}%
+              {t(lang, 'maxSafeDiscount')}: {formatNum(economics.maxSafeDiscountPercent, 1, lang)}%
             </span>
           </div>
           <div className="card-body">
@@ -553,7 +553,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
             <Factory size={15} color="var(--accent)" /> {t(lang, 'shopPlanTitle')}
           </h3>
           <span className="mono" style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent-text)' }}>
-            {t(lang, 'totalHours')}: {formatNum(economics.estimatedHours, 1)} h (~
+            {t(lang, 'totalHours')}: {formatNum(economics.estimatedHours, 1, lang)} h (~
             {Math.ceil(economics.estimatedHours / 8)} {t(lang, 'shiftsWord')})
           </span>
         </div>
@@ -607,7 +607,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                         : st.metricLabel}
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
-                      {formatNum(st.hours, 1)} h
+                      {formatNum(st.hours, 1, lang)} h
                     </td>
                     <td className="mono" style={{ textAlign: 'right', color: 'var(--text-muted)' }}>
                       {formatNum((st.hours / Math.max(0.1, economics.estimatedHours)) * 100, 0)}%
@@ -825,8 +825,8 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                 )}
                 <tr>
                   <td>
-                    PVC/ABS Edge (0.4: {formatNum(economics.edges.pvc04Meters, 1)} m · 2.0:{' '}
-                    {formatNum(economics.edges.pvc20Meters, 1)} m)
+                    PVC/ABS Edge (0.4: {formatNum(economics.edges.pvc04Meters, 1, lang)} m · 2.0:{' '}
+                    {formatNum(economics.edges.pvc20Meters, 1, lang)} m)
                   </td>
                   <td className="mono" style={{ textAlign: 'right' }}>
                     {fmtMoney(economics.edges.totalEdgeMaterialCost)}
@@ -886,7 +886,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                     >
                       <span style={{ fontWeight: 600 }}>{m.material.name}</span>
                       <span className="mono" style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
-                        {formatNum(usedPct, 1)}% · {formatNum(remPct, 1)}% · {formatNum(wastePct, 1)}%
+                        {formatNum(usedPct, 1, lang)}% · {formatNum(remPct, 1, lang)}% · {formatNum(wastePct, 1, lang)}%
                       </span>
                     </div>
                     <div

@@ -140,12 +140,15 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
     window.print();
   };
 
+  // В немецком существительные всегда с большой буквы
+  const lowerLabel = (s: string) => (lang === 'de' ? s : s.toLowerCase());
+
   const renderQuoteLineLabel = (id: 'materials' | 'hardware' | 'production' | 'delivery') => {
     switch (id) {
       case 'materials':
         return {
           title: t(lang, 'quoteLineMaterials'),
-          desc: `${packing.byMaterial.length} ${t(lang, 'colMaterial').toLowerCase()}, ${formatLengthM(economics.edges.totalMeters, unit, lang)} ${t(lang, 'edgeBanding').toLowerCase()}`,
+          desc: `${packing.byMaterial.length} ${t(lang, packing.byMaterial.length === 1 ? 'materialOne' : 'materialMany')}, ${formatLengthM(economics.edges.totalMeters, unit, lang)} ${lowerLabel(t(lang, 'edgeBanding'))}`,
         };
       case 'hardware':
         return {
@@ -157,7 +160,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
       case 'production':
         return {
           title: t(lang, 'quoteLineProduction'),
-          desc: `${packing.totalPartsPlaced} ${t(lang, 'parts')}, ${formatLengthM(packing.totalCutLengthM, unit, lang)} ${t(lang, 'cutLength').toLowerCase()}`,
+          desc: `${packing.totalPartsPlaced} ${t(lang, 'parts')}, ${formatLengthM(packing.totalCutLengthM, unit, lang)} ${lowerLabel(t(lang, 'cutLength'))}`,
         };
       case 'delivery':
         return {

@@ -192,7 +192,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
               {t(lang, 'utilization')}:{' '}
               <b className="mono" style={{ color: 'var(--emerald-text)' }}>
-                {formatNum(packing.avgUtilizationPercent, 1)}%
+                {formatNum(packing.avgUtilizationPercent, 1, lang)}%
               </b>{' '}
               · {t(lang, 'cutLength')}: <b className="mono">{formatLengthM(packing.totalCutLengthM, unit, lang)}</b> ·{' '}
               {t(lang, 'placed')}:{' '}
@@ -427,7 +427,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                           {m.sheets.length} {t(lang, 'sheets')}
                         </span>
                         <span style={{ color: 'var(--emerald-text)' }}>
-                          {formatNum(m.utilizationPercent, 1)}%
+                          {formatNum(m.utilizationPercent, 1, lang)}%
                         </span>
                       </div>
                     </button>
@@ -526,7 +526,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                           {b.sheetsCount}
                         </td>
                         <td className="mono" style={{ textAlign: 'right' }}>
-                          {formatNum(b.utilizationPercent, 1)}%
+                          {formatNum(b.utilizationPercent, 1, lang)}%
                         </td>
                       </tr>
                     ))}

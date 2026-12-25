@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CUTTING, PRESET_PROJECTS } from '../data/presets';
+import { DEFAULT_CUTTING, FIRST_DEMO_ID, PRESET_PROJECTS } from '../data/presets';
 import {
   CuttingSettings,
   MaterialSheet,
@@ -160,7 +160,7 @@ describe('machine type', () => {
       }
       return res.totalSheets;
     });
-    expect(totals).toEqual([7, 5, 5]);
+    expect(totals).toEqual([7, 5, 11]);
   });
 
   it('treats projects saved before the setting existed as panel saw', () => {
@@ -262,6 +262,28 @@ describe('warehouse stock offcuts first (5.4)', () => {
     expect(res.totalSheets).toBe(1);
     expect(res.byMaterial[0].sheets[0].isFromStock).toBe(true);
     expect(res.byMaterial[0].sheets[0].parts).toHaveLength(2);
+  });
+
+  it('compares strategies and the baseline on the same parts when stock is used', () => {
+    const stock = [{
+      id: 'r1', materialCode: 'H1180 ST37', materialName: 'Oak', thickness: 16, width: 1420, height: 890,
+      areaM2: 1.26, estimatedValueUsd: 11, sourceOrder: 'X', addedAt: '2026-12-18',
+    }];
+    const demo = PRESET_PROJECTS[0];
+    const res = runPacking(demo.materials, demo.parts, { ...demo.cutting, useStockRemnants: true }, stock);
+    const oak = res.byMaterial[0];
+    expect(oak.sheets[0].isFromStock).toBe(true);
+    // Одни и те же детали: занятая площадь = листы × процент
+    const used = oak.benchmarks.map((b) => b.sheetsCount * b.utilizationPercent);
+    used.forEach((u) => expect(u).toBeCloseTo(used[0], 6));
+  });
+
+  it('shows a real saving on the first demo order', () => {
+    const demo = PRESET_PROJECTS.find((p) => p.id === FIRST_DEMO_ID)!;
+    const res = runPacking(demo.materials, demo.parts, demo.cutting);
+    expect(res.totalUnplaced).toBe(0);
+    expect(res.totalSheets).toBe(11);
+    expect(res.totalSavedSheets).toBe(3);
   });
 
   it('generates non-intersecting numbered guillotine cut lines in saw mode', () => {

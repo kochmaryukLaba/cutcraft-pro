@@ -192,7 +192,7 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                       </select>
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontSize: 12.5 }}>
-                      <b>{pack.totalSheets}</b> {t(lang, 'sheets')} · {formatNum(pack.avgUtilizationPercent, 0, lang)}%
+                      <b>{pack.totalSheets}</b> {t(lang, 'sheets')} · {formatNum(pack.avgUtilizationPercent, 1, lang)}%
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
                       {fmtMoney(econ.clientPrice)}

@@ -873,9 +873,11 @@ function packMaterial(
   }
 
   const naiveSheetsCount = countNaiveSheets(expanded, usableW, usableH, settings.kerf);
-  const allPartsAreaM2 = expanded.reduce((s, p) => s + (p.w * p.h) / 1_000_000, 0);
-  const naiveUtil =
-    naiveSheetsCount > 0 ? (allPartsAreaM2 / (naiveSheetsCount * sheetFullAreaM2)) * 100 : 0;
+  // В таблице все строки считаются по одним деталям: тем, что не поместились на складские куски.
+  // Экономия (savedSheetsCount) — по всем деталям, иначе пропадёт выгода от склада.
+  const benchNaiveSheets = countNaiveSheets(partsForNewSheets, usableW, usableH, settings.kerf);
+  const benchNaiveUtil =
+    benchNaiveSheets > 0 ? (totalPartsAreaM2 / (benchNaiveSheets * sheetFullAreaM2)) * 100 : 0;
 
   const benchmarks: StrategyBenchmark[] = Array.from(benchMap.entries()).map(([name, data]) => ({
     name,
@@ -884,13 +886,15 @@ function packMaterial(
     isSelected: bestLabel.startsWith(name),
   }));
 
-  benchmarks.push({
-    name: 'Baseline (Unoptimized)',
-    sheetsCount: naiveSheetsCount,
-    utilizationPercent: naiveUtil,
-    isSelected: false,
-    isNaive: true,
-  });
+  if (partsForNewSheets.length > 0) {
+    benchmarks.push({
+      name: 'Baseline (Unoptimized)',
+      sheetsCount: benchNaiveSheets,
+      utilizationPercent: benchNaiveUtil,
+      isSelected: false,
+      isNaive: true,
+    });
+  }
 
   const newSheets: SheetLayout[] = bestRaw.map((raw, idx) => {
     const shiftedParts: PlacedPart[] = raw.placed.map((p, pIdx) => ({

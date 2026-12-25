@@ -27,6 +27,9 @@ export const DEFAULT_ECONOMICS: EconomicsSettings = {
   remnantValueFactor: 0.65,
 };
 
+/** Открывается при первом запуске: на партии видно, сколько листов экономит раскрой. */
+export const FIRST_DEMO_ID = 'office-pack';
+
 export const PRESET_PROJECTS: ProjectData[] = [
   {
     id: 'kitchen-loft',
@@ -423,10 +426,10 @@ export const PRESET_PROJECTS: ProjectData[] = [
   },
   {
     id: 'office-pack',
-    name: 'OpenSpace Office Pod (4 Workstations)',
+    name: 'OpenSpace Office Fit-Out (12 Workstations)',
     description:
-      'Commercial B2B fit-out: 4 executive desks (25mm Graphite tops) + 4 mobile pedestals (16mm).',
-    status: 'completed',
+      'Commercial B2B fit-out: 12 executive desks (25mm Graphite tops) + 12 mobile pedestals (16mm).',
+    status: 'production',
     updatedAt: '2026-12-20',
     materials: [
       {
@@ -461,7 +464,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
         materialId: 'mat-graphite-25',
         width: 1400,
         height: 700,
-        qty: 4,
+        qty: 12,
         allowRotate: true,
         edges: { top: 'pvc20', bottom: 'pvc20', left: 'pvc20', right: 'pvc20' },
       },
@@ -471,7 +474,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
         materialId: 'mat-graphite-25',
         width: 725,
         height: 680,
-        qty: 8,
+        qty: 24,
         allowRotate: true,
         edges: { top: 'pvc20', bottom: 'pvc20', left: 'pvc20', right: 'pvc20' },
       },
@@ -481,7 +484,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
         materialId: 'mat-light-16',
         width: 1360,
         height: 380,
-        qty: 4,
+        qty: 12,
         allowRotate: true,
         edges: { top: 'pvc20', bottom: 'pvc04', left: 'pvc20', right: 'pvc20' },
       },
@@ -491,7 +494,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
         materialId: 'mat-light-16',
         width: 560,
         height: 480,
-        qty: 8,
+        qty: 24,
         allowRotate: true,
         edges: { top: 'pvc20', bottom: 'pvc04', left: 'pvc04', right: 'none' },
       },
@@ -501,7 +504,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
         materialId: 'mat-light-16',
         width: 420,
         height: 480,
-        qty: 8,
+        qty: 24,
         allowRotate: true,
         edges: { top: 'pvc20', bottom: 'pvc04', left: 'pvc20', right: 'pvc20' },
       },
@@ -511,18 +514,18 @@ export const PRESET_PROJECTS: ProjectData[] = [
         materialId: 'mat-light-16',
         width: 414,
         height: 175,
-        qty: 12,
+        qty: 36,
         allowRotate: true,
         edges: { top: 'pvc20', bottom: 'pvc20', left: 'pvc20', right: 'pvc20' },
       },
     ],
     hardware: [
-      { id: 'oh1', name: 'Ball-Bearing Drawer Slides 400mm', unit: 'pair', qty: 12, unitPrice: 9.5, category: 'slides' },
-      { id: 'oh2', name: 'Heavy-Duty Locking Caster Wheel', unit: 'pcs', qty: 16, unitPrice: 3.5, category: 'other' },
-      { id: 'oh3', name: 'Aluminum Cable Grommet 60mm Matte Black', unit: 'pcs', qty: 8, unitPrice: 4.2, category: 'other' },
-      { id: 'oh4', name: 'Architectural Bar Pull 128mm Matte Black', unit: 'pcs', qty: 12, unitPrice: 4.8, category: 'handles' },
-      { id: 'oh5', name: 'Central Pedestal Cam Lock Cylinder', unit: 'pcs', qty: 4, unitPrice: 12.5, category: 'other' },
-      { id: 'oh6', name: 'Commercial B2B Fasteners & Caps Kit', unit: 'set', qty: 1, unitPrice: 28, category: 'fasteners' },
+      { id: 'oh1', name: 'Ball-Bearing Drawer Slides 400mm', unit: 'pair', qty: 36, unitPrice: 9.5, category: 'slides' },
+      { id: 'oh2', name: 'Heavy-Duty Locking Caster Wheel', unit: 'pcs', qty: 48, unitPrice: 3.5, category: 'other' },
+      { id: 'oh3', name: 'Aluminum Cable Grommet 60mm Matte Black', unit: 'pcs', qty: 24, unitPrice: 4.2, category: 'other' },
+      { id: 'oh4', name: 'Architectural Bar Pull 128mm Matte Black', unit: 'pcs', qty: 36, unitPrice: 4.8, category: 'handles' },
+      { id: 'oh5', name: 'Central Pedestal Cam Lock Cylinder', unit: 'pcs', qty: 12, unitPrice: 12.5, category: 'other' },
+      { id: 'oh6', name: 'Commercial B2B Fasteners & Caps Kit', unit: 'set', qty: 3, unitPrice: 28, category: 'fasteners' },
     ],
     cutting: { ...DEFAULT_CUTTING },
     economics: {
@@ -530,7 +533,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
       taxMode: 'vat20',
       markupPercent: 60,
       discountPercent: 8,
-      deliveryAndInstall: 210,
+      deliveryAndInstall: 480,
     },
     proposal: {
       companyName: 'NordCraft Millwork',
@@ -540,7 +543,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
       managerName: 'Alex Mercer',
       clientName: 'Apex Dynamics LLC (Procurement Dept.)',
       clientPhone: '+1 (415) 555-0177',
-      projectTitle: 'OpenSpace Workstation Pod — 4 Desks + Mobile Pedestals',
+      projectTitle: 'OpenSpace Workstations — 12 Desks + Mobile Pedestals',
       orderNumber: 'B2B-2026-0109',
       productionDays: 10,
       warrantyMonths: 36,

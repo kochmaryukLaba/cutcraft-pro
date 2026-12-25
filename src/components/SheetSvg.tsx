@@ -1,6 +1,6 @@
 import React from 'react';
 import { MaterialSheet, PlacedPart, SheetLayout } from '../types';
-import { mmToUnit, UnitSystem } from '../utils/units';
+import { MM_PER_INCH, mmToUnit, UnitSystem } from '../utils/units';
 
 interface SheetSvgProps {
   sheet: SheetLayout;
@@ -14,6 +14,14 @@ interface SheetSvgProps {
   printMode?: boolean;
   remnantLabel?: string;
   unit?: UnitSystem;
+}
+
+/** Деления через 500 мм или 24"; последнее всегда на краю, слишком близкое к нему убираем. */
+function rulerTicks(size: number, unit: UnitSystem, minGap: number): number[] {
+  const step = unit === 'in' ? 24 * MM_PER_INCH : 500;
+  const ticks: number[] = [];
+  for (let i = 0; i * step < size - minGap; i++) ticks.push(i * step);
+  return [...ticks, size];
 }
 
 export const SheetSvg: React.FC<SheetSvgProps> = ({
@@ -32,11 +40,9 @@ export const SheetSvg: React.FC<SheetSvgProps> = ({
   const fmtTick = (mm: number) => (unit === 'in' ? `${mmToUnit(mm, 'in')}"` : String(mm));
   const fmtDim = (w: number, h: number) =>
     unit === 'in' ? `${mmToUnit(w, 'in')}"×${mmToUnit(h, 'in')}"` : `${w}×${h}`;
-  const padL = 86;
   const padT = 82;
   const padR = 44;
   const padB = 44;
-  const vbW = sheet.width + padL + padR;
   const vbH = sheet.height + padT + padB;
   const uidPrefix = `${sheet.materialId}-${sheet.sheetIndex}-${printMode ? 'p' : 's'}`;
   const wastePatternId = `waste-${uidPrefix}`;
@@ -44,14 +50,11 @@ export const SheetSvg: React.FC<SheetSvgProps> = ({
   const grainHId = `grain-h-${uidPrefix}`;
   const grainVId = `grain-v-${uidPrefix}`;
 
-  // Деления линейки каждые 500 мм
-  const xTicks: number[] = [];
-  for (let x = 0; x <= sheet.width; x += 500) xTicks.push(x);
-  if (xTicks[xTicks.length - 1] !== sheet.width) xTicks.push(sheet.width);
-
-  const yTicks: number[] = [];
-  for (let y = 0; y <= sheet.height; y += 500) yTicks.push(y);
-  if (yTicks[yTicks.length - 1] !== sheet.height) yTicks.push(sheet.height);
+  const xTicks = rulerTicks(sheet.width, unit, 130);
+  const yTicks = rulerTicks(sheet.height, unit, 40);
+  // Поле слева под самую длинную подпись: шрифт 26 моноширинный, знак занимает 0.6
+  const padL = Math.max(86, 44 + Math.max(...yTicks.map((y) => fmtTick(y).length)) * 26 * 0.6);
+  const vbW = sheet.width + padL + padR;
 
   return (
     <svg

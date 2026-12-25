@@ -17,7 +17,7 @@ import {
   Undo2,
   Redo2,
 } from 'lucide-react';
-import { PRESET_PROJECTS } from './data/presets';
+import { FIRST_DEMO_ID, PRESET_PROJECTS } from './data/presets';
 import { runPacking } from './engine/packer';
 import { calculateEconomics } from './engine/economics';
 import {
@@ -157,7 +157,7 @@ export const App: React.FC = () => {
     ) {
       return initialPrefs.activeProjectId;
     }
-    return initialProjects[0].id;
+    return (initialProjects.find((p) => p.id === FIRST_DEMO_ID) ?? initialProjects[0]).id;
   });
   const [stock, setStock] = useState<StockRemnant[]>(initialWorkspace.stock);
   const [activeTab, setActiveTab] = useState<TabKey>(initialPrefs.activeTab);
@@ -168,7 +168,7 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<'dark' | 'light'>(initialPrefs.theme);
   const [baseScenario, setBaseScenario] = useState<{ markupPercent: number; discountPercent: number }>(() => {
     const first =
-      initialProjects.find((p) => p.id === initialPrefs.activeProjectId) ?? initialProjects[0];
+      initialProjects.find((p) => p.id === activeProjectId) ?? initialProjects[0];
     return {
       markupPercent: first.economics.markupPercent,
       discountPercent: first.economics.discountPercent,
@@ -625,7 +625,7 @@ export const App: React.FC = () => {
               <BarChart3 size={16} />
               {t(lang, 'navEconomics')}
             </span>
-            <span className="sidebar-pill">{formatNum(economics.marginPercent, 0)}%</span>
+            <span className="sidebar-pill">{formatNum(economics.marginPercent, 0, lang)}%</span>
           </button>
 
           <button
@@ -656,7 +656,7 @@ export const App: React.FC = () => {
           <div className="sidebar-kpi-box">
             <div className="sidebar-kpi-row">
               <span>{t(lang, 'utilization')}</span>
-              <b>{formatNum(packing.avgUtilizationPercent, 1)}%</b>
+              <b>{formatNum(packing.avgUtilizationPercent, 1, lang)}%</b>
             </div>
             <div className="sidebar-kpi-row">
               <span>{t(lang, 'clientPrice')}</span>
@@ -677,6 +677,7 @@ export const App: React.FC = () => {
           <div className="topbar-left">
             <select
               className="topbar-project-select"
+              title={project.name}
               value={project.id}
               onChange={(e) => setActiveProjectId(e.target.value)}
             >
