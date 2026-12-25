@@ -434,8 +434,8 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                       className="btn-danger-ghost"
                       onClick={() => deleteMaterial(m.id)}
                       disabled={materials.length <= 1}
-                      title="Delete material"
-                      aria-label={`Delete ${m.name}`}
+                      title={t(lang, 'delete')}
+                      aria-label={`${t(lang, 'delete')} ${m.name}`}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -600,7 +600,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                 <th style={{ width: 32, textAlign: 'center' }}>
                   <input
                     type="checkbox"
-                    aria-label="Select all visible parts"
+                    aria-label={t(lang, 'selectAll')}
                     checked={
                       filteredParts.length > 0 &&
                       filteredParts.every((p) => selectedPartIds.has(p.id))
@@ -633,7 +633,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                   <td style={{ textAlign: 'center' }}>
                     <input
                       type="checkbox"
-                      aria-label={`Select ${p.name}`}
+                      aria-label={`${t(lang, 'select')} ${p.name}`}
                       checked={selectedPartIds.has(p.id)}
                       onChange={() => togglePartSelected(p.id)}
                     />
@@ -733,16 +733,16 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                       <button
                         className="btn-danger-ghost"
                         onClick={() => duplicatePart(p)}
-                        title="Duplicate part"
-                        aria-label={`Duplicate ${p.name}`}
+                        title={t(lang, 'duplicate')}
+                        aria-label={`${t(lang, 'duplicate')} ${p.name}`}
                       >
                         <Copy size={13} />
                       </button>
                       <button
                         className="btn-danger-ghost"
                         onClick={() => deletePart(p.id)}
-                        title="Delete part"
-                        aria-label={`Delete ${p.name}`}
+                        title={t(lang, 'delete')}
+                        aria-label={`${t(lang, 'delete')} ${p.name}`}
                       >
                         <Trash2 size={13} />
                       </button>
@@ -836,8 +836,8 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                     <button
                       className="btn-danger-ghost"
                       onClick={() => deleteHardware(h.id)}
-                      title="Delete hardware"
-                      aria-label={`Delete ${h.name}`}
+                      title={t(lang, 'delete')}
+                      aria-label={`${t(lang, 'delete')} ${h.name}`}
                     >
                       <Trash2 size={14} />
                     </button>

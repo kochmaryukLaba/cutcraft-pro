@@ -28,19 +28,22 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
   const [defaultEdge, setDefaultEdge] = useState<EdgeType>('pvc20');
   const modalRef = useRef<HTMLDivElement | null>(null);
   const backdropDownRef = useRef(false);
+  // App передаёт новую функцию при каждой перерисовке, а фокус ставим только при открытии
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null;
     modalRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       prevFocus?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   const { parts: parsed, skipped } = useMemo(
     () => parsePartsCsv(rawText, materials, targetMatId, defaultEdge),
@@ -101,7 +104,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t(lang, 'csvSub')}</div>
             </div>
           </div>
-          <button className="btn-danger-ghost" onClick={onClose} aria-label="Close">
+          <button className="btn-danger-ghost" onClick={onClose} aria-label={t(lang, 'close')}>
             <X size={18} />
           </button>
         </div>
@@ -132,7 +135,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
               >
                 <option value="pvc20">PVC/ABS 2.0 mm (1 side)</option>
                 <option value="pvc04">PVC/ABS 0.4 mm (1 side)</option>
-                <option value="none">None</option>
+                <option value="none">—</option>
               </select>
             </div>
           </div>

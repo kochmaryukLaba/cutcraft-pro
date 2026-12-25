@@ -143,19 +143,22 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
   const [dragOrigin, setDragOrigin] = useState({ x: 0, y: 0, yaw: -32, pitch: 18 });
   const modalRef = useRef<HTMLDivElement | null>(null);
   const backdropDownRef = useRef(false);
+  // App передаёт новую функцию при каждой перерисовке, а фокус ставим только при открытии
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null;
     modalRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       prevFocus?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   const handleTypeChange = (type: CabinetType) => {
     const p = CABINET_PRESETS[type];
@@ -302,7 +305,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
 
               <div className="grid-3">
                 <div className="form-field">
-                  <label className="form-label">Width W (mm)</label>
+                  <label className="form-label">{t(lang, 'cabWidth')}</label>
                   <NumberInput
                     className="input input-mono"
                     min={250}
@@ -313,7 +316,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label">Height H (mm)</label>
+                  <label className="form-label">{t(lang, 'cabHeight')}</label>
                   <NumberInput
                     className="input input-mono"
                     min={250}
@@ -324,7 +327,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label">Depth D (mm)</label>
+                  <label className="form-label">{t(lang, 'cabDepth')}</label>
                   <NumberInput
                     className="input input-mono"
                     min={220}
@@ -339,7 +342,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
               {spec.type !== 'desk' && (
                 <div className="grid-3">
                   <div className="form-field">
-                    <label className="form-label">Shelves</label>
+                    <label className="form-label">{t(lang, 'cabShelves')}</label>
                     <NumberInput
                       className="input input-mono"
                       min={0}
@@ -350,7 +353,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                     />
                   </div>
                   <div className="form-field">
-                    <label className="form-label">Drawers</label>
+                    <label className="form-label">{t(lang, 'cabDrawers')}</label>
                     <NumberInput
                       className="input input-mono"
                       min={0}
@@ -363,7 +366,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                     />
                   </div>
                   <div className="form-field">
-                    <label className="form-label">Doors</label>
+                    <label className="form-label">{t(lang, 'cabDoors')}</label>
                     <select
                       className="select"
                       value={spec.doors}
@@ -373,9 +376,9 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                         setSpec({ ...spec, doors, drawers: doors > 0 ? 0 : spec.drawers });
                       }}
                     >
-                      <option value={0}>None</option>
-                      <option value={1}>1 Door</option>
-                      <option value={2}>2 Doors</option>
+                      <option value={0}>{t(lang, 'cabNoDoors')}</option>
+                      <option value={1}>1</option>
+                      <option value={2}>2</option>
                     </select>
                   </div>
                 </div>
@@ -386,7 +389,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
               )}
 
               <div className="form-field">
-                <label className="form-label">Carcass Panel</label>
+                <label className="form-label">{t(lang, 'cabCarcass')}</label>
                 <select
                   className="select"
                   value={spec.corpusMaterialId}
@@ -402,7 +405,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
 
               <div className="grid-2" style={{ gap: 10 }}>
                 <div className="form-field">
-                  <label className="form-label">Fronts / Top</label>
+                  <label className="form-label">{t(lang, 'cabFronts')}</label>
                   <select
                     className="select"
                     value={spec.facadeMaterialId}
@@ -416,13 +419,13 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                   </select>
                 </div>
                 <div className="form-field">
-                  <label className="form-label">Back Panel (HDF)</label>
+                  <label className="form-label">{t(lang, 'cabBack')}</label>
                   <select
                     className="select"
                     value={spec.backMaterialId}
                     onChange={(e) => setSpec({ ...spec, backMaterialId: e.target.value })}
                   >
-                    <option value="">No Back Panel</option>
+                    <option value="">{t(lang, 'cabNoBack')}</option>
                     {materials.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name} ({m.thickness} mm)

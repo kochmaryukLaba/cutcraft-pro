@@ -34,6 +34,10 @@ npm run build    # Type-check and build production bundle to dist/
 npm run preview  # Preview production build locally
 ```
 
+## Fonts
+
+Plus Jakarta Sans and JetBrains Mono are bundled under the [SIL Open Font License 1.1](https://openfontlicense.org).
+
 ## Deployment
 
 Static production output in `dist/` can be deployed directly to **Vercel** (`vercel.json` included), **Cloudflare Pages / Netlify** (`public/_headers` included), or any static web server over HTTPS.

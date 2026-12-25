@@ -62,6 +62,7 @@ import {
   PROJECTS_STORAGE_KEY,
   STOCK_STORAGE_KEY,
   downloadStorageBackup,
+  parseStoredList,
   readStoredList,
 } from './utils/storage';
 
@@ -251,6 +252,22 @@ export const App: React.FC = () => {
   const projectRef = useRef(project);
   projectRef.current = project;
 
+  // Две вкладки не должны затирать правки друг друга
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.newValue === null) return;
+      if (e.key === PROJECTS_STORAGE_KEY) {
+        const { items, damaged } = parseStoredList(e.newValue, (v) => normalizeProject(v));
+        if (!damaged && items.length > 0) setProjects(items);
+      } else if (e.key === STOCK_STORAGE_KEY) {
+        const { items, damaged } = parseStoredList(e.newValue, normalizeStockRemnant);
+        if (!damaged) setStock(items);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   const updateCurrentProject = useCallback(
     (updater: (prev: ProjectData) => ProjectData) => {
       const current = projectRef.current;
@@ -409,7 +426,7 @@ export const App: React.FC = () => {
     const target = projects.find((p) => p.id === id);
     if (!target) return;
     const ok = window.confirm(
-      `${t(lang, 'confirmDeleteProject')} (${target.name} · ${target.parts.length} lines)`
+      `${t(lang, 'confirmDeleteProject')} (${target.name} · ${target.parts.length} ${t(lang, 'partRows')})`
     );
     if (!ok) return;
     const next = projects.filter((p) => p.id !== id);
@@ -426,13 +443,27 @@ export const App: React.FC = () => {
   const handleHarvestRemnants = () => {
     const today = getLocalIsoDate();
     const added: StockRemnant[] = [];
+    let undeducted = 0;
+    const reservedIds = new Set(projects.flatMap((p) => p.reservedStock ?? []).map((r) => r.id));
+    const copies = new Map<string, number>();
     for (const m of packing.byMaterial) {
       const sheetArea = (m.material.width * m.material.height) / 1_000_000;
       const priceM2 = sheetArea > 0 ? m.material.pricePerSheet / sheetArea : 0;
       for (const sh of m.sheets) {
+        // Кусок ещё числится на складе целиком, его обрезок добавлять рано
+        if (sh.isFromStock && stock.some((r) => r.id === sh.stockRemnantId)) {
+          undeducted += sh.remnants.length;
+          continue;
+        }
         for (const rem of sh.remnants) {
+          // Постоянный id: обрезок, уже занятый другим заказом, второй раз на склад не попадёт
+          const key = `rem-${project.id}-${m.material.id}-${rem.width}x${rem.height}`;
+          const copy = (copies.get(key) ?? 0) + 1;
+          copies.set(key, copy);
+          const id = `${key}-${copy}`;
+          if (reservedIds.has(id)) continue;
           added.push({
-            id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            id,
             materialCode: m.material.code,
             materialName: m.material.name,
             thickness: m.material.thickness,
@@ -450,6 +481,10 @@ export const App: React.FC = () => {
     setStock((prev) =>
       mergeHarvestedRemnants(prev, added, project.id, project.proposal.orderNumber)
     );
+    if (undeducted > 0) {
+      showToast({ message: t(lang, 'harvestDeductFirst') });
+      return;
+    }
     if (added.length === 0) {
       showToast({ message: t(lang, 'harvestEmptyMsg') });
       return;
@@ -662,7 +697,7 @@ export const App: React.FC = () => {
           </div>
 
           <div className="topbar-right">
-            <div className="segmented" role="group" aria-label="History">
+            <div className="segmented" role="group" aria-label={t(lang, 'historyLabel')}>
               <button
                 className="segmented-btn"
                 onClick={handleUndo}
@@ -688,13 +723,13 @@ export const App: React.FC = () => {
             <button
               className="btn btn-sm"
               onClick={() => setTheme((th) => (th === 'dark' ? 'light' : 'dark'))}
-              title="Toggle Dark / Light Theme"
-              aria-label="Toggle Dark / Light Theme"
+              title={t(lang, 'toggleTheme')}
+              aria-label={t(lang, 'toggleTheme')}
             >
               {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
             </button>
 
-            <div className="segmented" role="group" aria-label="Language">
+            <div className="segmented" role="group" aria-label={t(lang, 'languageLabel')}>
               {(['en', 'de', 'es', 'fr'] as LanguageCode[]).map((l) => (
                 <button
                   key={l}
@@ -706,7 +741,7 @@ export const App: React.FC = () => {
               ))}
             </div>
 
-            <div className="segmented" role="group" aria-label="Units">
+            <div className="segmented" role="group" aria-label={t(lang, 'unitsLabel')}>
               {(['mm', 'in'] as UnitSystem[]).map((u) => (
                 <button
                   key={u}
@@ -718,7 +753,7 @@ export const App: React.FC = () => {
               ))}
             </div>
 
-            <div className="segmented" role="group" aria-label="Currency">
+            <div className="segmented" role="group" aria-label={t(lang, 'currencyLabel')}>
               {(['USD', 'EUR', 'GBP'] as CurrencyCode[]).map((c) => (
                 <button
                   key={c}
@@ -730,7 +765,7 @@ export const App: React.FC = () => {
               ))}
             </div>
 
-            <label className="btn btn-sm" style={{ cursor: 'pointer' }} title="Import JSON">
+            <label className="btn btn-sm" style={{ cursor: 'pointer' }} title={t(lang, 'importJson')}>
               <Upload size={13} />
               <input
                 type="file"
@@ -743,8 +778,8 @@ export const App: React.FC = () => {
             <button
               className="btn btn-sm"
               onClick={() => exportProjectJson(project)}
-              title="Backup JSON"
-              aria-label="Backup JSON"
+              title={t(lang, 'backupJson')}
+              aria-label={t(lang, 'backupJson')}
             >
               <Download size={13} />
             </button>
@@ -766,7 +801,7 @@ export const App: React.FC = () => {
               <button
                 className="btn-danger-ghost"
                 onClick={() => setShowDamagedNotice(false)}
-                aria-label={t(lang, 'cancel')}
+                aria-label={t(lang, 'close')}
               >
                 <X size={14} />
               </button>
@@ -937,7 +972,7 @@ export const App: React.FC = () => {
           <button
             className="btn-danger-ghost"
             onClick={() => setToast(null)}
-            aria-label="Close notification"
+            aria-label={t(lang, 'close')}
           >
             <X size={14} />
           </button>

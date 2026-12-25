@@ -39,7 +39,7 @@ export function encodeCode128B(input: string): Code128Bars {
   codes.push(checksum % 103);
   codes.push(STOP);
 
-  const quietZone = 4;
+  const quietZone = 10; // минимум по стандарту, иначе сканер может не прочитать
   let cursor = quietZone;
   const bars: Array<{ x: number; w: number }> = [];
 

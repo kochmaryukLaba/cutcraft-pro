@@ -1,3 +1,4 @@
+import { stockForProject } from '../utils/normalizeProject';
 import React, { useMemo } from 'react';
 import {
   Plus,
@@ -61,11 +62,16 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
   const projectSummaries = useMemo(
     () =>
       projects.map((proj) => {
-        const pack = runPacking(proj.materials, proj.parts, proj.cutting);
+        const pack = runPacking(
+          proj.materials,
+          proj.parts,
+          proj.cutting,
+          stockForProject(stock, proj.id, proj.proposal.orderNumber, proj.reservedStock)
+        );
         const econ = calculateEconomics(pack, proj.parts, proj.hardware, proj.economics);
         return { proj, pack, econ };
       }),
-    [projects]
+    [projects, stock]
   );
 
   const totalRevenue = projectSummaries.reduce((s, x) => s + x.econ.clientPrice, 0);
@@ -186,7 +192,7 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                       </select>
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontSize: 12.5 }}>
-                      <b>{pack.totalSheets}</b> {t(lang, 'sheets')} · {formatNum(pack.avgUtilizationPercent, 0)}%
+                      <b>{pack.totalSheets}</b> {t(lang, 'sheets')} · {formatNum(pack.avgUtilizationPercent, 0, lang)}%
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
                       {fmtMoney(econ.clientPrice)}
@@ -214,8 +220,8 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                         <button
                           className="btn btn-sm"
                           onClick={() => onDuplicateProject(proj.id)}
-                          title="Duplicate order"
-                          aria-label={`Duplicate ${proj.name}`}
+                          title={t(lang, 'duplicate')}
+                          aria-label={`${t(lang, 'duplicate')} ${proj.name}`}
                         >
                           <Copy size={13} />
                         </button>
@@ -223,8 +229,8 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                           className="btn-danger-ghost"
                           onClick={() => onDeleteProject(proj.id)}
                           disabled={projects.length <= 1}
-                          title="Delete order"
-                          aria-label={`Delete ${proj.name}`}
+                          title={t(lang, 'delete')}
+                          aria-label={`${t(lang, 'delete')} ${proj.name}`}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -299,8 +305,8 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                       <button
                         className="btn-danger-ghost"
                         onClick={() => onRemoveStockItem(item.id)}
-                        title="Remove offcut"
-                        aria-label={`Remove offcut ${item.materialCode}`}
+                        title={t(lang, 'delete')}
+                        aria-label={`${t(lang, 'delete')} ${item.materialCode}`}
                       >
                         <Trash2 size={14} />
                       </button>

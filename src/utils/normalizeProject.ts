@@ -214,6 +214,17 @@ function normalizeProposal(raw: unknown, fallbackCompany?: Partial<ProposalMeta>
   };
 }
 
+/** Одинаковые id из чужого файла привели бы к тому, что правка одной строки меняла бы обе. */
+function withUniqueIds<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.map((item) => {
+    let id = item.id;
+    for (let n = 2; seen.has(id); n++) id = `${item.id}-${n}`;
+    seen.add(id);
+    return id === item.id ? item : { ...item, id };
+  });
+}
+
 export function normalizeProject(
   input: unknown,
   fallbackCompany?: Partial<ProposalMeta>
@@ -261,9 +272,9 @@ export function normalizeProject(
     description: safeStr(input.description, ''),
     status,
     updatedAt: safeStr(input.updatedAt, getLocalIsoDate()),
-    materials,
-    parts,
-    hardware,
+    materials: withUniqueIds(materials),
+    parts: withUniqueIds(parts),
+    hardware: withUniqueIds(hardware),
     cutting: normalizeCutting(input.cutting),
     economics: normalizeEconomics(input.economics),
     proposal,

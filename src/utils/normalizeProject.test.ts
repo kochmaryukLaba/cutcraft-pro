@@ -177,3 +177,14 @@ describe('mergeHarvestedRemnants (2.5)', () => {
     expect(merged.map((r) => r.id)).toEqual(['new-1', 'other-1']);
   });
 });
+
+describe('imported ids', () => {
+  it('makes duplicate row ids unique so one edit never changes two rows', () => {
+    const demo = PRESET_PROJECTS[0];
+    const res = normalizeProject({
+      ...demo,
+      parts: [demo.parts[0], demo.parts[0], { ...demo.parts[0], id: `${demo.parts[0].id}-2` }],
+    })!;
+    expect(new Set(res.parts.map((p) => p.id)).size).toBe(3);
+  });
+});

@@ -611,8 +611,8 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                           className="btn-danger-ghost"
                           onClick={() => setSelectedUid(null)}
                           style={{ padding: 2 }}
-                          title="Close inspector"
-                          aria-label="Close inspector"
+                          title={t(lang, 'close')}
+                          aria-label={t(lang, 'close')}
                         >
                           <X size={14} />
                         </button>
@@ -697,8 +697,8 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                     <button
                       className="cad-hud-btn"
                       onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}
-                      title="Zoom out"
-                      aria-label="Zoom out"
+                      title={t(lang, 'zoomOut')}
+                      aria-label={t(lang, 'zoomOut')}
                     >
                       <ZoomOut size={14} />
                     </button>
@@ -708,16 +708,16 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                     <button
                       className="cad-hud-btn"
                       onClick={() => setZoom((z) => Math.min(2.4, +(z + 0.15).toFixed(2)))}
-                      title="Zoom in"
-                      aria-label="Zoom in"
+                      title={t(lang, 'zoomIn')}
+                      aria-label={t(lang, 'zoomIn')}
                     >
                       <ZoomIn size={14} />
                     </button>
                     <button
                       className="cad-hud-btn"
                       onClick={resetView}
-                      title="Reset view"
-                      aria-label="Reset view"
+                      title={t(lang, 'resetView')}
+                      aria-label={t(lang, 'resetView')}
                     >
                       <Maximize2 size={13} />
                     </button>

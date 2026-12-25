@@ -19,7 +19,7 @@ import {
   TaxMode,
 } from '../types';
 import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
-import { estimatePackingWeightKg, formatWeight, UnitSystem } from '../utils/units';
+import { estimatePackingWeightKg, formatLengthM, formatWeight, UnitSystem } from '../utils/units';
 import { getLocalIsoDate } from '../utils/normalizeProject';
 import { TAX_LABELS, t } from '../utils/i18n';
 import { UnplacedAlert } from './UnplacedAlert';
@@ -209,8 +209,8 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
             ~{formatNum(economics.estimatedHours, 1, lang)} h · {fmtMoney(economics.profitPerSheet)} / {t(lang, 'sheets')}
           </div>
           <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 3 }} className="mono">
-            {t(lang, 'orderWeight')}: {formatWeight(estimatePackingWeightKg(packing).netKg, unit, lang)} net /{' '}
-            {formatWeight(estimatePackingWeightKg(packing).grossKg, unit, lang)} gross
+            {t(lang, 'orderWeight')}: {formatWeight(estimatePackingWeightKg(packing).netKg, unit, lang)} {t(lang, 'netWeight')} /{' '}
+            {formatWeight(estimatePackingWeightKg(packing).grossKg, unit, lang)} {t(lang, 'grossWeight')}
           </div>
         </div>
       </div>
@@ -322,8 +322,8 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
               <PieChart size={15} color="var(--accent)" /> {t(lang, 'priceStructure')}
             </h3>
             <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              {t(lang, 'edgeBanding')} {formatNum(economics.edges.totalMeters, 1)} m · {t(lang, 'cutLength')}{' '}
-              {formatNum(packing.totalCutLengthM, 1)} m
+              {t(lang, 'edgeBanding')} {formatLengthM(economics.edges.totalMeters, unit, lang)} ·{' '}
+              {t(lang, 'cutLength')} {formatLengthM(packing.totalCutLengthM, unit, lang)}
             </span>
           </div>
           <div className="card-body">
@@ -408,7 +408,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                         {seg.label}
                       </span>
                       <span className="mono" style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                        {formatMoney(seg.value, currency)}{' '}
+                        {fmtMoney(seg.value)}{' '}
                         <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>({formatNum(pct, 1)}%)</span>
                       </span>
                     </div>
@@ -488,7 +488,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                       fill="var(--text-muted)"
                       fontFamily="JetBrains Mono, monospace"
                     >
-                      {formatMoney(val, currency)}
+                      {fmtMoney(val)}
                     </text>
                   </g>
                 );
@@ -613,7 +613,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                       {formatNum((st.hours / Math.max(0.1, economics.estimatedHours)) * 100, 0)}%
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
-                      {formatMoney(st.cost, currency)}
+                      {fmtMoney(st.cost)}
                     </td>
                   </tr>
                 ))}
@@ -742,7 +742,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
                 <span className="form-label" style={{ margin: 0 }}>{t(lang, 'fxRatesTitle')}</span>
                 <span className="mono" style={{ color: 'var(--text-muted)' }}>
-                  {t(lang, 'fxUpdated')}: {rates.updatedAt}
+                  {t(lang, 'fxUpdated')}: {rates.updatedAt || '—'}
                 </span>
               </div>
               <div className="grid-2" style={{ gap: 10 }}>
@@ -810,7 +810,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                     {t(lang, 'sheetMaterials')} ({packing.totalSheets} {t(lang, 'sheets')})
                   </td>
                   <td className="mono" style={{ textAlign: 'right' }}>
-                    {formatMoney(economics.sheetsGrossCost, currency)}
+                    {fmtMoney(economics.sheetsGrossCost)}
                   </td>
                 </tr>
                 {settings.creditRemnants && economics.remnantsCreditValue > 0 && (
@@ -819,7 +819,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                       {t(lang, 'remnants')} (×{settings.remnantValueFactor})
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
-                      −{formatMoney(economics.remnantsCreditValue, currency)}
+                      −{fmtMoney(economics.remnantsCreditValue)}
                     </td>
                   </tr>
                 )}
@@ -829,19 +829,19 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                     {formatNum(economics.edges.pvc20Meters, 1)} m)
                   </td>
                   <td className="mono" style={{ textAlign: 'right' }}>
-                    {formatMoney(economics.edges.totalEdgeMaterialCost, currency)}
+                    {fmtMoney(economics.edges.totalEdgeMaterialCost)}
                   </td>
                 </tr>
                 <tr>
                   <td>{t(lang, 'hardwareTitle')}</td>
                   <td className="mono" style={{ textAlign: 'right' }}>
-                    {formatMoney(economics.hardwareCost, currency)}
+                    {fmtMoney(economics.hardwareCost)}
                   </td>
                 </tr>
                 <tr>
                   <td>{t(lang, 'secProduction')}</td>
                   <td className="mono" style={{ textAlign: 'right' }}>
-                    {formatMoney(economics.productionTotalCost, currency)}
+                    {fmtMoney(economics.productionTotalCost)}
                   </td>
                 </tr>
                 <tr>
@@ -849,19 +849,19 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
                     {t(lang, 'overhead')} ({settings.overheadPercent}%)
                   </td>
                   <td className="mono" style={{ textAlign: 'right' }}>
-                    {formatMoney(economics.overheadCost, currency)}
+                    {fmtMoney(economics.overheadCost)}
                   </td>
                 </tr>
                 <tr style={{ fontWeight: 700, background: 'var(--bg-elevated)' }}>
                   <td>{t(lang, 'totalCost')}</td>
                   <td className="mono" style={{ textAlign: 'right' }}>
-                    {formatMoney(economics.baseCost, currency)}
+                    {fmtMoney(economics.baseCost)}
                   </td>
                 </tr>
                 <tr>
                   <td>{TAX_LABELS[settings.taxMode][lang]}</td>
                   <td className="mono" style={{ textAlign: 'right', color: 'var(--rose-text)' }}>
-                    {formatMoney(economics.taxAmount, currency)}
+                    {fmtMoney(economics.taxAmount)}
                   </td>
                 </tr>
               </tbody>

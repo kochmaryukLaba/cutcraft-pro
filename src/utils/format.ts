@@ -1,17 +1,17 @@
 import { CurrencyCode, LanguageCode } from '../types';
-import { getLocalIsoDate } from './normalizeProject';
 import { safeJsonParse, sanitizeFilename } from './security';
 
 export interface ExchangeRates {
   EUR: number;
   GBP: number;
+  /** Пусто, пока действуют встроенные приблизительные курсы. */
   updatedAt: string;
 }
 
 export const DEFAULT_EXCHANGE_RATES: ExchangeRates = {
   EUR: 0.92,
   GBP: 0.79,
-  updatedAt: getLocalIsoDate(),
+  updatedAt: '',
 };
 
 const FX_STORAGE_KEY = 'cutcraft_pro_fx_rates_v1';
@@ -27,7 +27,7 @@ export function loadExchangeRates(): ExchangeRates {
         return {
           EUR: eur,
           GBP: gbp,
-          updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : getLocalIsoDate(),
+          updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
         };
       }
     }

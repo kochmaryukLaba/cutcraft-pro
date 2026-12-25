@@ -47,7 +47,7 @@ describe('Quote totals & rounding', () => {
   it('encodes Code 128B with valid module width', () => {
     const encoded = encodeCode128B('NC-2026-0418-A-01');
     expect(encoded.bars.length).toBeGreaterThan(20);
-    // Start(11) + 17 chars(187) + Checksum(11) + Stop(13) + 2*4 quietZone = 230
-    expect(encoded.totalModules).toBe(11 + 17 * 11 + 11 + 13 + 8);
+    // Start(11) + 17 chars(187) + Checksum(11) + Stop(13) + 2*10 quietZone
+    expect(encoded.totalModules).toBe(11 + 17 * 11 + 11 + 13 + 20);
   });
 });

@@ -217,7 +217,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
           <div className="card-body" style={{ background: 'var(--bg-elevated)', borderTop: '1px solid var(--border)' }}>
             <div className="grid-3">
               <div className="form-field">
-                <label className="form-label">Company Name</label>
+                <label className="form-label">{t(lang, 'companyNameLabel')}</label>
                 <input
                   className="input"
                   value={meta.companyName}
@@ -233,7 +233,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 />
               </div>
               <div className="form-field">
-                <label className="form-label">Brand Accent Color</label>
+                <label className="form-label">{t(lang, 'accentColorLabel')}</label>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <input
                     type="color"
@@ -243,14 +243,14 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                   />
                   <input
                     className="input input-mono"
-                    value={accent}
+                    value={meta.accentColor}
                     onChange={(e) => updateMeta('accentColor', e.target.value)}
                   />
                 </div>
               </div>
 
               <div className="form-field">
-                <label className="form-label">Company Phone</label>
+                <label className="form-label">{t(lang, 'companyPhoneLabel')}</label>
                 <input
                   className="input"
                   value={meta.companyPhone}
@@ -300,7 +300,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
               </div>
 
               <div className="form-field">
-                <label className="form-label">Order #</label>
+                <label className="form-label">{t(lang, 'orderNoLabel')}</label>
                 <input
                   className="input"
                   value={meta.orderNumber}
@@ -334,7 +334,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 />
               </div>
               <div className="form-field">
-                <label className="form-label">Deposit (%)</label>
+                <label className="form-label">{t(lang, 'depositLabel')}</label>
                 <NumberInput
                   className="input input-mono"
                   min={0}
@@ -371,8 +371,8 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 <div style={{ color: '#475569', fontSize: 13 }}>{meta.companySubtitle}</div>
               </div>
               <div style={{ textAlign: 'right', fontSize: 12.5, color: '#475569', lineHeight: 1.65 }}>
-                <div><b>Date:</b> {today}</div>
-                {meta.companyPhone && <div><b>Tel:</b> {meta.companyPhone}</div>}
+                <div><b>{t(lang, 'dateLabel')}:</b> {today}</div>
+                {meta.companyPhone && <div><b>{t(lang, 'telLabel')}:</b> {meta.companyPhone}</div>}
                 {meta.companyEmail && <div><b>Email:</b> {meta.companyEmail}</div>}
                 {meta.managerName && <div><b>{t(lang, 'managerLabel')}:</b> {meta.managerName}</div>}
               </div>
@@ -541,7 +541,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 </div>
               </div>
               <div style={{ textAlign: 'right', fontSize: 12.5, color: '#475569' }}>
-                <div><b>Date:</b> {today}</div>
+                <div><b>{t(lang, 'dateLabel')}:</b> {today}</div>
                 <div><b>{t(lang, 'leadTime')}:</b> {meta.productionDays} {t(lang, 'days')}</div>
                 <div><b>{t(lang, 'managerLabel')}:</b> {meta.managerName}</div>
               </div>
