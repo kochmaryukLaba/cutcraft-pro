@@ -22,7 +22,7 @@ function round2(n: number): number {
 
 /**
  * Считает строки КП в целевой валюте так, чтобы:
- * 1) сумма строк === totalDisplay (до цента),
+ * 1) сумма строк === subtotalExTaxDisplay (до цента), налог идёт отдельной строкой,
  * 2) subtotalExTaxDisplay + taxDisplay === totalDisplay (до цента),
  * 3) нулевые доставка и фурнитура не включаются.
  */
@@ -64,7 +64,7 @@ export function buildQuoteTotals(
   }
 
   const rawSum = rawItems.reduce((s, it) => s + it.rawUsd, 0);
-  const scale = rawSum > 0 ? totalDisplay / rawSum : 0;
+  const scale = rawSum > 0 ? subtotalExTaxDisplay / rawSum : 0;
 
   const lines: QuoteLineItem[] = rawItems.map((it) => ({
     id: it.id,
@@ -74,7 +74,7 @@ export function buildQuoteTotals(
   // Компенсация копеечной погрешности округления на последней строке
   if (lines.length > 0) {
     const sumLines = round2(lines.reduce((s, l) => s + l.amountDisplay, 0));
-    const diff = round2(totalDisplay - sumLines);
+    const diff = round2(subtotalExTaxDisplay - sumLines);
     if (diff !== 0) {
       lines[lines.length - 1].amountDisplay = round2(
         lines[lines.length - 1].amountDisplay + diff

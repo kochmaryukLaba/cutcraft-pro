@@ -112,13 +112,7 @@ function detectDelimiter(lines: string[]): string {
   for (const delim of candidates) {
     let score = 0;
     for (const line of sample) {
-      let inQuotes = false;
-      let count = 0;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') inQuotes = !inQuotes;
-        else if (!inQuotes && ch === delim) count++;
-      }
+      const count = splitCsvLine(line, delim).cells.length - 1;
       if (count >= 2) score += count;
     }
     if (score > bestScore) {
@@ -129,7 +123,8 @@ function detectDelimiter(lines: string[]): string {
   return best;
 }
 
-function parseCsvLine(line: string, delimiter: string): string[] {
+/** Кавычка открывает ячейку только в её начале: в «Shelf 24" deep» это дюймы. */
+function splitCsvLine(line: string, delimiter: string): { cells: string[]; open: boolean } {
   const cells: string[] = [];
   let cur = '';
   let inQuotes = false;
@@ -147,7 +142,8 @@ function parseCsvLine(line: string, delimiter: string): string[] {
       } else {
         cur += ch;
       }
-    } else if (ch === '"') {
+    } else if (ch === '"' && cur.trim() === '') {
+      cur = '';
       inQuotes = true;
     } else if (ch === delimiter) {
       cells.push(cur.trim());
@@ -157,11 +153,32 @@ function parseCsvLine(line: string, delimiter: string): string[] {
     }
   }
   cells.push(cur.trim());
-  return cells;
+  return { cells, open: inQuotes };
+}
+
+const MAX_LINES_PER_RECORD = 20;
+
+/** Читает запись с номера start; в кавычках допускается перенос строки. */
+function readCsvRecord(lines: string[], start: number, delimiter: string): { cells: string[]; end: number } {
+  const first = splitCsvLine(lines[start], delimiter);
+  let text = lines[start];
+  for (let end = start + 1; first.open && end < lines.length && end < start + MAX_LINES_PER_RECORD; end++) {
+    text += `\n${lines[end]}`;
+    const next = splitCsvLine(text, delimiter);
+    if (!next.open) return { cells: next.cells.map((c) => c.replace(/\s*\n\s*/g, ' ')), end };
+  }
+  return { cells: first.cells, end: start };
 }
 
 function parseLocaleNumber(raw: string): number {
-  const cleaned = raw.trim().replace(/\s+/g, '').replace(',', '.');
+  let cleaned = raw.replace(/[\s'’]/g, '');
+  const comma = cleaned.lastIndexOf(',');
+  const dot = cleaned.lastIndexOf('.');
+  if (comma >= 0 && dot >= 0) {
+    // Есть оба знака: последний отделяет дробь, другой делит тысячи
+    cleaned = cleaned.split(comma > dot ? '.' : ',').join('');
+  }
+  cleaned = cleaned.replace(',', '.');
   if (!cleaned) return NaN;
   return Number(cleaned);
 }
@@ -219,14 +236,16 @@ export function parsePartsCsv(
   let totalPieces = 0;
 
   for (let i = 0; i < rawLines.length; i++) {
-    const lineStr = rawLines[i].trim();
-    if (!lineStr) continue;
+    if (!rawLines[i].trim()) continue;
 
-    const cols = parseCsvLine(lineStr, delimiter).map((c) => c.replace(/^'(?=[=+\-@])/, ''));
+    const lineNo = i + 1;
+    const record = readCsvRecord(rawLines, i, delimiter);
+    i = record.end;
+    const cols = record.cells.map((c) => c.replace(/^'(?=[=+\-@])/, ''));
     const firstUpper = (cols[0] ?? '').toUpperCase();
 
     // Stop at secondary sections of CutCraft exported CSV
-    if (firstUpper === 'HARDWARE' || firstUpper.startsWith('PRODUCTION & ECONOMICS')) {
+    if ((firstUpper === 'HARDWARE' && (cols[1] ?? '').toLowerCase() === 'category') || firstUpper.startsWith('PRODUCTION & ECONOMICS')) {
       break;
     }
     // Skip title banner row
@@ -236,7 +255,9 @@ export function parsePartsCsv(
 
     // Detect header row
     const joinedLower = cols.join(' ').toLowerCase();
+    const hasNumbers = cols.slice(1).some((c) => Number.isFinite(parseLocaleNumber(c)));
     if (
+      !hasNumbers &&
       (joinedLower.includes('length') || joinedLower.includes('länge') || joinedLower.includes('largo') || joinedLower.includes('long')) &&
       (joinedLower.includes('width') || joinedLower.includes('breite') || joinedLower.includes('ancho') || joinedLower.includes('larg'))
     ) {
@@ -250,7 +271,7 @@ export function parsePartsCsv(
     }
 
     // Parse data row
-    let name = cols[0] || `Part #${i + 1}`;
+    let name = cols[0] || `Part #${lineNo}`;
     let matId = defaultMatId;
     let width = NaN;
     let height = NaN;
@@ -280,7 +301,7 @@ export function parsePartsCsv(
       }
     } else {
       if (cols.length < 3) {
-        skipped.push({ line: i + 1, reason: 'columns' });
+        skipped.push({ line: lineNo, reason: 'columns' });
         continue;
       }
       width = parseLocaleNumber(cols[1] ?? '');
@@ -289,11 +310,11 @@ export function parsePartsCsv(
     }
 
     if (!Number.isFinite(width) || !Number.isFinite(height) || width < 10 || height < 10) {
-      skipped.push({ line: i + 1, reason: 'dimensions' });
+      skipped.push({ line: lineNo, reason: 'dimensions' });
       continue;
     }
     if (!Number.isFinite(qty) || qty < 1) {
-      skipped.push({ line: i + 1, reason: 'qty' });
+      skipped.push({ line: lineNo, reason: 'qty' });
       continue;
     }
 
@@ -302,7 +323,7 @@ export function parsePartsCsv(
       parts.length >= SECURITY_LIMITS.maxPartRows ||
       totalPieces + pieces > SECURITY_LIMITS.maxTotalPartPieces
     ) {
-      skipped.push({ line: i + 1, reason: 'limit' });
+      skipped.push({ line: lineNo, reason: 'limit' });
       continue;
     }
     totalPieces += pieces;

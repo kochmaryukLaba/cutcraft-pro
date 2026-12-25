@@ -8,7 +8,7 @@ import { encodeCode128B } from './code128';
 import { CurrencyCode } from '../types';
 
 describe('Quote totals & rounding', () => {
-  it('matches sum of quote lines to exact total across all presets and currencies', () => {
+  it('matches sum of quote lines to the subtotal before tax across all presets and currencies', () => {
     const currencies: CurrencyCode[] = ['USD', 'EUR', 'GBP'];
     for (const proj of PRESET_PROJECTS) {
       const pack = runPacking(proj.materials, proj.parts, proj.cutting);
@@ -16,7 +16,7 @@ describe('Quote totals & rounding', () => {
       for (const cur of currencies) {
         const q = buildQuoteTotals(proj, econ, cur);
         const lineSum = Math.round(q.lines.reduce((s, l) => s + l.amountDisplay, 0) * 100) / 100;
-        expect(lineSum).toBe(q.totalDisplay);
+        expect(lineSum).toBe(q.subtotalExTaxDisplay);
         expect(Math.round((q.subtotalExTaxDisplay + q.taxDisplay) * 100) / 100).toBe(q.totalDisplay);
         expect(Math.round((q.prepaymentDisplay + q.balanceDisplay) * 100) / 100).toBe(q.totalDisplay);
       }

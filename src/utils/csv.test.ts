@@ -46,6 +46,34 @@ describe('CSV export & import round-trip', () => {
     ]);
   });
 
+  const parse = (raw: string) => parsePartsCsv(raw, PRESET_PROJECTS[0].materials, 'mat-ldsp-oak', 'none');
+
+  it('keeps inch marks and line breaks inside names', () => {
+    const inch = parse('Shelf 24" deep;500;300;2\nSide;700;400;1');
+    expect(inch.skipped).toEqual([]);
+    expect(inch.parts.map((p) => [p.name, p.width, p.height])).toEqual([
+      ['Shelf 24" deep', 500, 300],
+      ['Side', 700, 400],
+    ]);
+    const multi = parse('"Door\nleft",500,300,2\nBad,x,300,1');
+    expect(multi.parts[0]).toMatchObject({ name: 'Door left', width: 500, height: 300, qty: 2 });
+    expect(multi.skipped).toEqual([{ line: 3, reason: 'dimensions' }]);
+  });
+
+  it('does not lose the rows after an unclosed quote', () => {
+    expect(parse('"Broken;500;300;1\nSide;700;400;1').parts.map((p) => p.name)).toEqual(['Side']);
+  });
+
+  it('reads thousands separators', () => {
+    const res = parse('A;1.200,5;1,100.5;1\nB;1 200;600;1');
+    expect(res.parts.map((p) => [p.width, p.height])).toEqual([[1200.5, 1100.5], [1200, 600]]);
+  });
+
+  it('does not take a part for a header or for the hardware section', () => {
+    const res = parse('Long rail full width;900;100;1\nHardware;500;300;1\nSide;700;400;1');
+    expect(res.parts).toHaveLength(3);
+  });
+
   it('escapes formula injection prefixes in exported CSV cells', () => {
     expect(sanitizeCsvCell('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
     expect(sanitizeCsvCell('+1234')).toBe("'+1234");
