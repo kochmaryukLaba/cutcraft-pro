@@ -20,6 +20,7 @@ import {
 import { runPacking } from '../engine/packer';
 import { calculateEconomics } from '../engine/economics';
 import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
+import { formatArea, formatDim, formatDimPair, UnitSystem } from '../utils/units';
 import { STATUS_META, t } from '../utils/i18n';
 
 interface ProjectsHubProps {
@@ -27,6 +28,7 @@ interface ProjectsHubProps {
   activeProjectId: string;
   stock: StockRemnant[];
   currency: CurrencyCode;
+  unit?: UnitSystem;
   rates: ExchangeRates;
   lang: LanguageCode;
   onSelectProject: (id: string) => void;
@@ -43,6 +45,7 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
   activeProjectId,
   stock,
   currency,
+  unit = 'mm',
   rates,
   lang,
   onSelectProject,
@@ -111,7 +114,7 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
           </div>
           <div className="kpi-value">{fmtMoney(totalStockValue)}</div>
           <div className="kpi-sub mono">
-            {stock.length} {t(lang, 'sheets')} · {formatNum(totalStockArea, 2, lang)} m²
+            {stock.length} {t(lang, 'sheets')} · {formatArea(totalStockArea, unit, lang)}
           </div>
         </div>
       </div>
@@ -259,7 +262,9 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                 <tr>
                   <th>{t(lang, 'colMaterial')}</th>
                   <th>{t(lang, 'colCode')}</th>
-                  <th style={{ textAlign: 'right' }}>{t(lang, 'colSize')}</th>
+                  <th style={{ textAlign: 'right' }}>
+                    {unit === 'in' ? t(lang, 'colSize').replace('(mm)', '(in)') : t(lang, 'colSize')}
+                  </th>
                   <th style={{ textAlign: 'right' }}>{t(lang, 'colArea')}</th>
                   <th style={{ textAlign: 'right' }}>{t(lang, 'colAssetValue')}</th>
                   <th>{t(lang, 'colSource')}</th>
@@ -270,16 +275,16 @@ export const ProjectsHub: React.FC<ProjectsHubProps> = ({
                 {stock.map((item) => (
                   <tr key={item.id}>
                     <td style={{ fontWeight: 600 }}>
-                      {item.materialName} ({item.thickness} mm)
+                      {item.materialName} ({formatDim(item.thickness, unit, lang)})
                     </td>
                     <td className="mono" style={{ fontSize: 12 }}>
                       {item.materialCode}
                     </td>
                     <td className="mono" style={{ textAlign: 'right', fontWeight: 600 }}>
-                      {item.width} × {item.height}
+                      {formatDimPair(item.width, item.height, unit, lang)}
                     </td>
                     <td className="mono" style={{ textAlign: 'right' }}>
-                      {formatNum(item.areaM2, 2)} m²
+                      {formatArea(item.areaM2, unit, lang)}
                     </td>
                     <td
                       className="mono"

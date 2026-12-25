@@ -23,7 +23,7 @@ import {
   PlacedPart,
 } from '../types';
 import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
-import { downloadSheetDxf } from '../utils/dxf';
+import { downloadProjectDxf, downloadSheetDxf } from '../utils/dxf';
 import { formatArea, formatDim, formatDimPair, formatLengthM, UnitSystem } from '../utils/units';
 import { t } from '../utils/i18n';
 import { countAutoVariants, resolveEdgeThicknessMode, resolveMachine } from '../engine/packer';
@@ -541,13 +541,24 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5, color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
                 {activeSheet && activeMat && (
-                  <button
-                    className="btn btn-sm"
-                    onClick={() => downloadSheetDxf(activeSheet, activeMat.material, orderNumber, unit)}
-                    title={t(lang, 'exportDxf')}
-                  >
-                    <FileCode2 size={13} /> {t(lang, 'exportDxf')}
-                  </button>
+                  <>
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => downloadSheetDxf(activeSheet, activeMat.material, orderNumber, unit)}
+                      title={t(lang, 'exportDxf')}
+                    >
+                      <FileCode2 size={13} /> {t(lang, 'exportDxf')}
+                    </button>
+                    {packing.totalSheets > 1 && (
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => downloadProjectDxf(packing, orderNumber, unit)}
+                        title={t(lang, 'exportAllDxf')}
+                      >
+                        <FileCode2 size={13} /> {t(lang, 'exportAllDxf')}
+                      </button>
+                    )}
+                  </>
                 )}
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <span style={{ width: 12, height: 3, background: '#38bdf8', borderRadius: 2 }} />

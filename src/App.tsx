@@ -312,6 +312,12 @@ export const App: React.FC = () => {
       ) {
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        exportProjectJson(project);
+        showToast({ message: t(lang, 'backupSaved') });
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -323,7 +329,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, handleRedo]);
+  }, [handleUndo, handleRedo, project, lang]);
 
   const packing = useMemo(
     () => runPacking(project.materials, project.parts, project.cutting, stock),
@@ -718,6 +724,7 @@ export const App: React.FC = () => {
               activeProjectId={project.id}
               stock={stock}
               currency={currency}
+              unit={unit}
               rates={rates}
               lang={lang}
               onSelectProject={(id) => {
@@ -780,6 +787,7 @@ export const App: React.FC = () => {
               economics={economics}
               packing={packing}
               currency={currency}
+              unit={unit}
               rates={rates}
               lang={lang}
               baseScenario={baseScenario}

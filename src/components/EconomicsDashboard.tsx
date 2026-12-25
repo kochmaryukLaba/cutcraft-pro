@@ -19,6 +19,7 @@ import {
   TaxMode,
 } from '../types';
 import { ExchangeRates, formatMoney, formatNum } from '../utils/format';
+import { estimatePackingWeightKg, formatWeight, UnitSystem } from '../utils/units';
 import { getLocalIsoDate } from '../utils/normalizeProject';
 import { TAX_LABELS, t } from '../utils/i18n';
 import { UnplacedAlert } from './UnplacedAlert';
@@ -29,6 +30,7 @@ interface EconomicsDashboardProps {
   economics: EconomicsResult;
   packing: PackingSummary;
   currency: CurrencyCode;
+  unit?: UnitSystem;
   rates: ExchangeRates;
   lang: LanguageCode;
   baseScenario: { markupPercent: number; discountPercent: number };
@@ -42,6 +44,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
   economics,
   packing,
   currency,
+  unit = 'mm',
   rates,
   lang,
   baseScenario,
@@ -204,6 +207,10 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
           <div className="kpi-value">{fmtMoney(economics.profitPerHour)}/h</div>
           <div className="kpi-sub mono">
             ~{formatNum(economics.estimatedHours, 1, lang)} h · {fmtMoney(economics.profitPerSheet)} / {t(lang, 'sheets')}
+          </div>
+          <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 3 }} className="mono">
+            {t(lang, 'orderWeight')}: {formatWeight(estimatePackingWeightKg(packing).netKg, unit, lang)} net /{' '}
+            {formatWeight(estimatePackingWeightKg(packing).grossKg, unit, lang)} gross
           </div>
         </div>
       </div>

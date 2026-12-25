@@ -30,10 +30,12 @@ import { buildQuoteTotals } from '../utils/quoteCalc';
 import { encodeCode128B } from '../utils/code128';
 import { sanitizeHexColor } from '../utils/security';
 import {
+  estimatePackingWeightKg,
   formatArea,
   formatDim,
   formatDimPair,
   formatLengthM,
+  formatWeight,
   UnitSystem,
 } from '../utils/units';
 import { TAX_LABELS, t } from '../utils/i18n';
@@ -533,7 +535,9 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 <div style={{ color: '#475569', fontSize: 13 }}>
                   {t(lang, 'kerf')}: {formatDim(project.cutting.kerf, unit, lang)} · {t(lang, 'trim')}:{' '}
                   {formatDim(project.cutting.trim, unit, lang)} · {packing.totalSheets} {t(lang, 'sheets')} ·{' '}
-                  {t(lang, 'cutLength')}: {formatLengthM(packing.totalCutLengthM, unit, lang)}
+                  {t(lang, 'cutLength')}: {formatLengthM(packing.totalCutLengthM, unit, lang)} ·{' '}
+                  {t(lang, 'orderWeight')}: {formatWeight(estimatePackingWeightKg(packing).netKg, unit, lang)} /{' '}
+                  {formatWeight(estimatePackingWeightKg(packing).grossKg, unit, lang)}
                 </div>
               </div>
               <div style={{ textAlign: 'right', fontSize: 12.5, color: '#475569' }}>

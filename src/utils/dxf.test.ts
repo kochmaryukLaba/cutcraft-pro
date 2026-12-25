@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PRESET_PROJECTS } from '../data/presets';
 import { runPacking } from '../engine/packer';
-import { buildSheetDxf } from './dxf';
+import { buildProjectDxf, buildSheetDxf } from './dxf';
 
 describe('DXF CAD export', () => {
-  it('generates valid AC1015 DXF with SHEET, PARTS, OFFCUTS, and LABELS layers', () => {
+  it('generates valid AC1015 DXF with SHEET, PARTS, OFFCUTS, LABELS, and CUTS layers', () => {
     const proj = PRESET_PROJECTS[0];
     const pack = runPacking(proj.materials, proj.parts, proj.cutting);
     const matRes = pack.byMaterial[0];
@@ -17,6 +17,7 @@ describe('DXF CAD export', () => {
     expect(dxfMm).toContain('LAYER\n2\nPARTS');
     expect(dxfMm).toContain('LAYER\n2\nOFFCUTS');
     expect(dxfMm).toContain('LAYER\n2\nLABELS');
+    expect(dxfMm).toContain('LAYER\n2\nCUTS');
     expect(dxfMm.trimEnd().endsWith('EOF')).toBe(true);
 
     // Every placed part must have a closed LWPOLYLINE on PARTS layer
@@ -34,5 +35,14 @@ describe('DXF CAD export', () => {
     expect(dxfIn).toContain('$INSUNITS\n70\n1');
     // 2800 mm / 25.4 = 110.236 in
     expect(dxfIn).toContain('110.236');
+  });
+
+  it('exports all sheets of a project side-by-side in one multi-sheet DXF', () => {
+    const proj = PRESET_PROJECTS[0];
+    const pack = runPacking(proj.materials, proj.parts, proj.cutting);
+    const dxfAll = buildProjectDxf(pack, 'mm');
+    const partPolylines = dxfAll.match(/LWPOLYLINE\n8\nPARTS/g) ?? [];
+    expect(partPolylines).toHaveLength(pack.totalPartsPlaced);
+    expect(dxfAll.trimEnd().endsWith('EOF')).toBe(true);
   });
 });

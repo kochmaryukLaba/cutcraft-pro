@@ -1,4 +1,4 @@
-import { LanguageCode } from '../types';
+import { LanguageCode, PackingSummary } from '../types';
 import { formatNum } from './format';
 
 export type UnitSystem = 'mm' | 'in';
@@ -6,6 +6,7 @@ export type UnitSystem = 'mm' | 'in';
 export const MM_PER_INCH = 25.4;
 export const SQFT_PER_SQM = 10.7639104;
 export const FT_PER_M = 3.2808399;
+export const LBS_PER_KG = 2.2046226;
 
 export function mmToUnit(mm: number, unit: UnitSystem): number {
   if (unit === 'mm') return Math.round(mm * 10) / 10;
@@ -52,4 +53,30 @@ export function formatLengthM(meters: number, unit: UnitSystem, lang: LanguageCo
     return `${formatNum(meters * FT_PER_M, 1, lang)} ft`;
   }
   return `${formatNum(meters, 1, lang)} m`;
+}
+
+/**
+ * Оценка веса деталей (нетто) и полных листов (брутто) по толщине и площади плит.
+ * Плотность: HDF (<= 5 мм) ~ 850 кг/м³, ЛДСП/МДФ/фанера ~ 720 кг/м³.
+ */
+export function estimatePackingWeightKg(packing: PackingSummary): { netKg: number; grossKg: number } {
+  let netKg = 0;
+  let grossKg = 0;
+  for (const m of packing.byMaterial) {
+    const density = m.material.thickness <= 5 ? 850 : 720;
+    const thicknessM = m.material.thickness / 1000;
+    netKg += m.totalUsedAreaM2 * thicknessM * density;
+    grossKg += m.totalSheetAreaM2 * thicknessM * density;
+  }
+  return {
+    netKg: Math.round(netKg * 10) / 10,
+    grossKg: Math.round(grossKg * 10) / 10,
+  };
+}
+
+export function formatWeight(kg: number, unit: UnitSystem, lang: LanguageCode = 'en'): string {
+  if (unit === 'in') {
+    return `${formatNum(kg * LBS_PER_KG, 1, lang)} lbs`;
+  }
+  return `${formatNum(kg, 1, lang)} kg`;
 }

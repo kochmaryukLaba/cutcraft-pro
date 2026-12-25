@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { formatArea, formatDim, formatDimPair, formatLengthM, mmToUnit, unitToMm } from './units';
+import { PRESET_PROJECTS } from '../data/presets';
+import { runPacking } from '../engine/packer';
+import {
+  estimatePackingWeightKg,
+  formatArea,
+  formatDim,
+  formatDimPair,
+  formatLengthM,
+  formatWeight,
+  mmToUnit,
+  unitToMm,
+} from './units';
 
 describe('Unit conversion (mm / in)', () => {
   it('converts mm <-> inches accurately', () => {
@@ -17,5 +28,15 @@ describe('Unit conversion (mm / in)', () => {
     expect(formatArea(2.5, 'mm')).toBe('2.5 m²');
     expect(formatLengthM(10, 'in')).toBe('32.8 ft');
     expect(formatLengthM(10, 'mm')).toBe('10 m');
+  });
+
+  it('estimates order net/gross weight and formats kg / lbs', () => {
+    const proj = PRESET_PROJECTS[0];
+    const pack = runPacking(proj.materials, proj.parts, proj.cutting);
+    const { netKg, grossKg } = estimatePackingWeightKg(pack);
+    expect(netKg).toBeGreaterThan(50);
+    expect(grossKg).toBeGreaterThan(netKg);
+    expect(formatWeight(100, 'mm')).toBe('100 kg');
+    expect(formatWeight(100, 'in')).toBe('220.5 lbs');
   });
 });

@@ -361,6 +361,9 @@ const EN = {
   bulkDuplicate: 'Duplicate',
   bulkDelete: 'Delete',
   cutLines: 'Cut Lines',
+  exportAllDxf: 'All Sheets DXF',
+  orderWeight: 'Est. weight',
+  backupSaved: 'Project backup saved (JSON)',
 };
 
 const DE: typeof EN = {
@@ -639,6 +642,9 @@ const DE: typeof EN = {
   bulkDuplicate: 'Duplizieren',
   bulkDelete: 'Löschen',
   cutLines: 'Schnittlinien',
+  exportAllDxf: 'Alle Platten DXF',
+  orderWeight: 'Gewicht ca.',
+  backupSaved: 'Projekt-Backup gespeichert (JSON)',
 };
 
 const ES: typeof EN = {
@@ -917,6 +923,9 @@ const ES: typeof EN = {
   bulkDuplicate: 'Duplicar',
   bulkDelete: 'Eliminar',
   cutLines: 'Líneas de corte',
+  exportAllDxf: 'Todos DXF',
+  orderWeight: 'Peso est.',
+  backupSaved: 'Copia de seguridad guardada (JSON)',
 };
 
 const FR: typeof EN = {
@@ -1195,6 +1204,9 @@ const FR: typeof EN = {
   bulkDuplicate: 'Dupliquer',
   bulkDelete: 'Supprimer',
   cutLines: 'Traits de scie',
+  exportAllDxf: 'Tous DXF',
+  orderWeight: 'Poids est.',
+  backupSaved: 'Sauvegarde du projet enregistrée (JSON)',
 };
 
 const DICTS: Record<LanguageCode, typeof EN> = { en: EN, de: DE, es: ES, fr: FR };
