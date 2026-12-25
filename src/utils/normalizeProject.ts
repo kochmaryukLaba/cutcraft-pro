@@ -112,6 +112,8 @@ function normalizeMaterial(raw: unknown, idx: number): MaterialSheet | null {
 
 function normalizePart(raw: unknown, idx: number, fallbackMatId: string): PartItem | null {
   if (!isRecord(raw)) return null;
+  // Неизвестный размер нельзя подменять своим: по нему распилят лист.
+  if (safeNum(raw.width, 0) <= 0 || safeNum(raw.height, 0) <= 0) return null;
   const id = safeStr(raw.id, '').trim() || `p-${idx + 1}`;
   return {
     id,
@@ -136,7 +138,7 @@ function normalizeHardware(raw: unknown, idx: number): HardwareItem | null {
     id,
     name: safeStr(raw.name, `Hardware #${idx + 1}`),
     unit: safeStr(raw.unit, 'pcs'),
-    qty: safeNum(raw.qty, 1, { min: 0, max: 100000, integer: true }),
+    qty: safeNum(raw.qty, 1, { min: 0, max: 100000 }),
     unitPrice: safeNum(raw.unitPrice, 0, { min: 0, max: 1_000_000 }),
     category: cat,
   };
@@ -231,6 +233,7 @@ export function normalizeProject(
     .slice(0, SECURITY_LIMITS.maxPartRows)
     .map((p, idx) => normalizePart(p, idx, fallbackMatId))
     .filter((p): p is PartItem => p !== null);
+  if (parts.length < input.parts.length) return null;
 
   // Ограничиваем суммарное число деталей, чтобы импорт не мог вызвать DoS в 2D-раскрое
   const parts: PartItem[] = [];

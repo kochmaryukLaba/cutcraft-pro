@@ -1,5 +1,14 @@
 import React from 'react';
 import { AlertTriangle, Download, RefreshCw } from 'lucide-react';
+import { LanguageCode } from '../types';
+import { t } from '../utils/i18n';
+import { downloadStorageBackup } from '../utils/storage';
+
+/** App ставит язык в <html lang>; после падения состояние App уже недоступно. */
+function currentLang(): LanguageCode {
+  const lang = document.documentElement.lang as LanguageCode;
+  return ['en', 'de', 'es', 'fr'].includes(lang) ? lang : 'en';
+}
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -22,34 +31,11 @@ export class ErrorBoundary extends React.Component<
     };
   }
 
-  handleDownloadBackup = () => {
-    const safeGet = (key: string) => {
-      try {
-        return localStorage.getItem(key);
-      } catch {
-        return null;
-      }
-    };
-    const dump: Record<string, unknown> = {
-      exportedAt: new Date().toISOString(),
-      workspace: safeGet('cutcraft_pro_workspace_intl_v3'),
-      stock: safeGet('cutcraft_pro_stock_intl_v3'),
-      fxRates: safeGet('cutcraft_pro_fx_rates_v1'),
-      uiPrefs: safeGet('cutcraft_pro_ui_prefs_v1'),
-    };
-    const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `cutcraft-backup-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   render() {
     if (!this.state.hasError) {
       return this.props.children;
     }
+    const lang = currentLang();
     return (
       <div
         style={{
@@ -74,11 +60,10 @@ export class ErrorBoundary extends React.Component<
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#fb7185' }}>
             <AlertTriangle size={22} />
-            <h2 style={{ margin: 0, fontSize: 18 }}>Something went wrong</h2>
+            <h2 style={{ margin: 0, fontSize: 18 }}>{t(lang, 'crashTitle')}</h2>
           </div>
           <p style={{ color: '#a1a1aa', fontSize: 13, marginTop: 10 }}>
-            CutCraft Pro encountered an unexpected error. Your saved projects are still in local
-            storage — download a backup before reloading if needed.
+            {t(lang, 'crashText')}
           </p>
           {this.state.message && (
             <pre
@@ -97,10 +82,10 @@ export class ErrorBoundary extends React.Component<
           )}
           <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
             <button className="btn btn-primary" onClick={() => window.location.reload()}>
-              <RefreshCw size={14} /> Reload
+              <RefreshCw size={14} /> {t(lang, 'reload')}
             </button>
-            <button className="btn" onClick={this.handleDownloadBackup}>
-              <Download size={14} /> Download Data Backup
+            <button className="btn" onClick={downloadStorageBackup}>
+              <Download size={14} /> {t(lang, 'downloadBackup')}
             </button>
           </div>
         </div>

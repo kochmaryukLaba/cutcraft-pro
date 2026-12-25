@@ -791,7 +791,6 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                       className="cell-input input-mono"
                       min={0}
                       max={100000}
-                      integer
                       value={h.qty}
                       onChange={(v) => updateHardware(h.id, { qty: v })}
                     />

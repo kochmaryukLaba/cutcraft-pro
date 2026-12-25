@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface NumberInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> {
@@ -21,6 +21,8 @@ export const NumberInput: React.FC<NumberInputProps> = ({
 }) => {
   const [text, setText] = useState<string>(String(value));
   const [focused, setFocused] = useState(false);
+  // blur() срабатывает до перерисовки, поэтому об отмене сообщаем через ref.
+  const cancelled = useRef(false);
 
   useEffect(() => {
     if (!focused) {
@@ -61,15 +63,19 @@ export const NumberInput: React.FC<NumberInputProps> = ({
       onChange={(e) => setText(e.target.value)}
       onBlur={(e) => {
         setFocused(false);
-        commit();
+        if (cancelled.current) {
+          cancelled.current = false;
+          setText(String(value));
+        } else {
+          commit();
+        }
         onBlur?.(e);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
-          commit();
           (e.currentTarget as HTMLInputElement).blur();
         } else if (e.key === 'Escape') {
-          setText(String(value));
+          cancelled.current = true;
           (e.currentTarget as HTMLInputElement).blur();
         }
         onKeyDown?.(e);

@@ -56,6 +56,13 @@ import {
 } from './utils/normalizeProject';
 import { safeJsonParse, SECURITY_LIMITS } from './utils/security';
 
+import {
+  PROJECTS_STORAGE_KEY,
+  STOCK_STORAGE_KEY,
+  downloadStorageBackup,
+  readStoredList,
+} from './utils/storage';
+
 type TabKey = 'projects' | 'cutting' | 'order' | 'economics' | 'proposal';
 
 interface ToastState {
@@ -64,8 +71,6 @@ interface ToastState {
   onUndo?: () => void;
 }
 
-const PROJECTS_STORAGE_KEY = 'cutcraft_pro_workspace_intl_v3';
-const STOCK_STORAGE_KEY = 'cutcraft_pro_stock_intl_v3';
 const UI_PREFS_STORAGE_KEY = 'cutcraft_pro_ui_prefs_v1';
 
 interface UiPrefs {
@@ -111,56 +116,34 @@ function loadUiPrefs(): UiPrefs {
   }
 }
 
-function loadProjects(): ProjectData[] {
-  try {
-    const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
-    if (raw) {
-      const parsed = safeJsonParse(raw);
-      if (Array.isArray(parsed)) {
-        const normalized = parsed
-          .map((item) => normalizeProject(item))
-          .filter((p): p is ProjectData => p !== null);
-        if (normalized.length > 0) return normalized;
-      }
-    }
-  } catch {
-    // fallback to presets
-  }
-  return structuredClone(PRESET_PROJECTS);
-}
+const INITIAL_STOCK: StockRemnant[] = [
+  {
+    id: 'st-init-1',
+    materialCode: 'H1180 ST37',
+    materialName: 'Egger MFC 16mm — Halifax Oak Natural',
+    thickness: 16,
+    width: 1420,
+    height: 890,
+    areaM2: 1.26,
+    estimatedValueUsd: 11,
+    sourceOrder: 'NC-2026-0391',
+    addedAt: '2026-12-18',
+  },
+];
 
-function loadStock(): StockRemnant[] {
-  try {
-    const raw = localStorage.getItem(STOCK_STORAGE_KEY);
-    if (raw) {
-      const parsed = safeJsonParse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed
-          .map((item, idx) => normalizeStockRemnant(item, idx))
-          .filter((r): r is StockRemnant => r !== null);
-      }
-    }
-  } catch {
-    // fallback to default stock
-  }
-  return [
-    {
-      id: 'st-init-1',
-      materialCode: 'H1180 ST37',
-      materialName: 'Egger MFC 16mm — Halifax Oak Natural',
-      thickness: 16,
-      width: 1420,
-      height: 890,
-      areaM2: 1.26,
-      estimatedValueUsd: 11,
-      sourceOrder: 'NC-2026-0391',
-      addedAt: '2026-12-18',
-    },
-  ];
+function loadWorkspace(): { projects: ProjectData[]; stock: StockRemnant[]; damaged: boolean } {
+  const projects = readStoredList(PROJECTS_STORAGE_KEY, (v) => normalizeProject(v));
+  const stock = readStoredList(STOCK_STORAGE_KEY, normalizeStockRemnant);
+  return {
+    projects: projects?.items.length ? projects.items : structuredClone(PRESET_PROJECTS),
+    stock: stock ? stock.items : INITIAL_STOCK,
+    damaged: Boolean(projects?.damaged || stock?.damaged),
+  };
 }
 
 export const App: React.FC = () => {
-  const initialProjects = useMemo(() => loadProjects(), []);
+  const [initialWorkspace] = useState(loadWorkspace);
+  const initialProjects = initialWorkspace.projects;
   const initialPrefs = useMemo(() => loadUiPrefs(), []);
 
   const [projects, setProjects] = useState<ProjectData[]>(initialProjects);
@@ -173,7 +156,7 @@ export const App: React.FC = () => {
     }
     return initialProjects[0].id;
   });
-  const [stock, setStock] = useState<StockRemnant[]>(loadStock);
+  const [stock, setStock] = useState<StockRemnant[]>(initialWorkspace.stock);
   const [activeTab, setActiveTab] = useState<TabKey>(initialPrefs.activeTab);
   const [currency, setCurrency] = useState<CurrencyCode>(initialPrefs.currency);
   const [unit, setUnit] = useState<UnitSystem>(initialPrefs.unit);
@@ -191,6 +174,7 @@ export const App: React.FC = () => {
 
   const [showCabinetModal, setShowCabinetModal] = useState(false);
   const [showCsvModal, setShowCsvModal] = useState(false);
+  const [showDamagedNotice, setShowDamagedNotice] = useState(initialWorkspace.damaged);
   const [storageWarning, setStorageWarning] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -411,24 +395,24 @@ export const App: React.FC = () => {
         }
       }
     }
+    setStock((prev) =>
+      mergeHarvestedRemnants(prev, added, project.id, project.proposal.orderNumber)
+    );
     if (added.length === 0) {
       showToast({ message: t(lang, 'harvestEmptyMsg') });
       return;
     }
-    setStock((prev) =>
-      mergeHarvestedRemnants(prev, added, project.id, project.proposal.orderNumber)
-    );
     showToast({ message: `${t(lang, 'harvestedMsg')}: ${added.length} ${t(lang, 'sheets')}` });
   };
 
   const handleRemoveStockItem = (id: string) => {
-    const target = stock.find((x) => x.id === id);
-    const prev = stock;
+    const index = stock.findIndex((x) => x.id === id);
+    const target = stock[index];
     setStock((list) => list.filter((x) => x.id !== id));
     if (target) {
       showToast({
         message: `${t(lang, 'deletedItem')}: ${target.materialCode} ${target.width}×${target.height}`,
-        onUndo: () => setStock(prev),
+        onUndo: () => setStock((list) => [...list.slice(0, index), target, ...list.slice(index)]),
       });
     }
   };
@@ -711,6 +695,23 @@ export const App: React.FC = () => {
         </header>
 
         <main className="main-container">
+          {showDamagedNotice && (
+            <div className="alert-banner no-print" role="alert">
+              <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+              <span style={{ flex: 1 }}>{t(lang, 'damagedDataWarning')}</span>
+              <button className="btn btn-sm" onClick={downloadStorageBackup}>
+                <Download size={13} /> {t(lang, 'downloadBackup')}
+              </button>
+              <button
+                className="btn-danger-ghost"
+                onClick={() => setShowDamagedNotice(false)}
+                aria-label={t(lang, 'cancel')}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
           {storageWarning && (
             <div className="alert-banner no-print" role="alert">
               <AlertTriangle size={18} />
