@@ -1,0 +1,658 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Scissors,
+  Sliders,
+  Sparkles,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Award,
+  Grid3X3,
+  Layers,
+  X,
+} from 'lucide-react';
+import {
+  CurrencyCode,
+  CuttingSettings,
+  LanguageCode,
+  PackingStrategy,
+  PackingSummary,
+  PlacedPart,
+} from '../types';
+import { formatMoney, formatNum } from '../utils/format';
+import { t } from '../utils/i18n';
+import { SheetSvg } from './SheetSvg';
+
+interface CuttingMapProps {
+  packing: PackingSummary;
+  settings: CuttingSettings;
+  currency: CurrencyCode;
+  lang: LanguageCode;
+  onSettingsChange: (next: CuttingSettings) => void;
+}
+
+export const CuttingMap: React.FC<CuttingMapProps> = ({
+  packing,
+  settings,
+  currency,
+  lang,
+  onSettingsChange,
+}) => {
+  const [selectedMatId, setSelectedMatId] = useState<string>(
+    packing.byMaterial[0]?.material.id ?? ''
+  );
+  const [sheetIdx, setSheetIdx] = useState<number>(0);
+  const [selectedPart, setSelectedPart] = useState<PlacedPart | null>(null);
+  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState<boolean>(false);
+  const [dragStart, setDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [showRemnants, setShowRemnants] = useState<boolean>(true);
+  const [showEdges, setShowEdges] = useState<boolean>(true);
+  const [showGrid, setShowGrid] = useState<boolean>(false);
+
+  useEffect(() => {
+    const exists = packing.byMaterial.some((m) => m.material.id === selectedMatId);
+    if (!exists && packing.byMaterial.length > 0) {
+      setSelectedMatId(packing.byMaterial[0].material.id);
+      setSheetIdx(0);
+    }
+  }, [packing.byMaterial, selectedMatId]);
+
+  const activeMat =
+    packing.byMaterial.find((m) => m.material.id === selectedMatId) ?? packing.byMaterial[0];
+
+  const activeSheet = activeMat?.sheets[sheetIdx] ?? activeMat?.sheets[0];
+
+  useEffect(() => {
+    if (activeMat && sheetIdx >= activeMat.sheets.length) {
+      setSheetIdx(0);
+    }
+  }, [activeMat, sheetIdx]);
+
+  const updateSetting = <K extends keyof CuttingSettings>(key: K, value: CuttingSettings[K]) => {
+    onSettingsChange({ ...settings, [key]: value });
+  };
+
+  const resetView = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    setDragging(true);
+    setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!dragging) return;
+    setPan({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
+  };
+
+  const handleMouseUp = () => setDragging(false);
+
+  const handleWheel = (e: React.WheelEvent) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.12 : -0.12;
+    setZoom((z) => Math.min(2.4, Math.max(0.5, +(z + delta).toFixed(2))));
+  };
+
+  const fmtEdge = (e: string) => (e === 'none' ? '—' : e === 'pvc04' ? '0.4' : '2.0');
+
+  return (
+    <div>
+      {/* Telemetry Strip */}
+      <div className="telemetry-strip">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <div
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 10,
+              background: 'var(--emerald-soft)',
+              border: '1px solid rgba(16, 185, 129, 0.3)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--emerald-text)',
+            }}
+          >
+            <Sparkles size={18} />
+          </div>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-main)' }}>
+              {packing.totalSavedSheets > 0
+                ? `${t(lang, 'optSaved')} ${packing.totalSavedSheets} ${t(lang, 'optSheetsWord')} — ${formatMoney(packing.totalSavedMoney, currency)}`
+                : t(lang, 'optActive')}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+              {t(lang, 'utilization')}:{' '}
+              <b className="mono" style={{ color: 'var(--emerald-text)' }}>
+                {formatNum(packing.avgUtilizationPercent, 1)}%
+              </b>{' '}
+              · {t(lang, 'cutLength')}: <b className="mono">{formatNum(packing.totalCutLengthM, 1)} m</b> ·{' '}
+              {t(lang, 'placed')}:{' '}
+              <b className="mono">
+                {packing.totalPartsPlaced} {t(lang, 'parts')}
+              </b>
+            </div>
+          </div>
+        </div>
+
+        {activeMat && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="badge-tag badge-amber mono">{activeMat.strategyUsed}</span>
+            <span className="badge-tag badge-blue mono">
+              {t(lang, 'kerf')} {settings.kerf} mm · {t(lang, 'trim')} {settings.trim} mm
+            </span>
+          </div>
+        )}
+      </div>
+
+      {packing.totalUnplaced > 0 && (
+        <div className="alert-banner">
+          <AlertTriangle size={18} />
+          <span>{t(lang, 'unplacedWarn')}</span>
+        </div>
+      )}
+
+      <div className="cutting-layout">
+        {/* Left Controls */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title">
+                <Sliders size={15} color="var(--accent)" /> {t(lang, 'cncParams')}
+              </h3>
+            </div>
+            <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+              <div className="form-field">
+                <label className="form-label">{t(lang, 'strategy')}</label>
+                <select
+                  className="select"
+                  value={settings.strategy}
+                  onChange={(e) => updateSetting('strategy', e.target.value as PackingStrategy)}
+                >
+                  <option value="auto">{t(lang, 'stratAuto')}</option>
+                  <option value="maxrects-bssf">{t(lang, 'stratBssf')}</option>
+                  <option value="maxrects-baf">{t(lang, 'stratBaf')}</option>
+                  <option value="guillotine">{t(lang, 'stratGuil')}</option>
+                </select>
+              </div>
+
+              <div className="grid-2" style={{ gap: 10 }}>
+                <div className="form-field">
+                  <label className="form-label">{t(lang, 'kerf')} (mm)</label>
+                  <input
+                    className="input input-mono"
+                    type="number"
+                    min={0}
+                    max={12}
+                    step={0.5}
+                    value={settings.kerf}
+                    onChange={(e) => updateSetting('kerf', Math.max(0, Number(e.target.value) || 0))}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">{t(lang, 'trim')} (mm)</label>
+                  <input
+                    className="input input-mono"
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={settings.trim}
+                    onChange={(e) => updateSetting('trim', Math.max(0, Number(e.target.value) || 0))}
+                  />
+                </div>
+              </div>
+
+              <div className="grid-2" style={{ gap: 10 }}>
+                <div className="form-field">
+                  <label className="form-label">{t(lang, 'minRemX')}</label>
+                  <input
+                    className="input input-mono"
+                    type="number"
+                    min={100}
+                    step={50}
+                    value={settings.minRemnantW}
+                    onChange={(e) =>
+                      updateSetting('minRemnantW', Math.max(100, Number(e.target.value) || 400))
+                    }
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">{t(lang, 'minRemY')}</label>
+                  <input
+                    className="input input-mono"
+                    type="number"
+                    min={100}
+                    step={50}
+                    value={settings.minRemnantH}
+                    onChange={(e) =>
+                      updateSetting('minRemnantH', Math.max(100, Number(e.target.value) || 600))
+                    }
+                  />
+                </div>
+              </div>
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  cursor: 'pointer',
+                  fontSize: 12.5,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={settings.respectGrain}
+                  onChange={(e) => updateSetting('respectGrain', e.target.checked)}
+                />
+                {t(lang, 'respectGrain')}
+              </label>
+            </div>
+          </div>
+
+          {/* Materials & Sheets */}
+          <div className="card">
+            <div className="card-header">
+              <h3 className="card-title">
+                <Scissors size={15} color="var(--accent)" /> {t(lang, 'materialsAndSheets')}
+              </h3>
+            </div>
+            <div className="card-body">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 12 }}>
+                {packing.byMaterial.map((m) => {
+                  const isActive = m.material.id === activeMat?.material.id;
+                  return (
+                    <button
+                      key={m.material.id}
+                      className={`sheet-selector-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        setSelectedMatId(m.material.id);
+                        setSheetIdx(0);
+                        setSelectedPart(null);
+                        resetView();
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 12.5 }}>
+                        <span
+                          style={{
+                            width: 11,
+                            height: 11,
+                            borderRadius: 3,
+                            background: m.material.color,
+                            border: '1px solid rgba(255,255,255,0.25)',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {m.material.name}
+                        </span>
+                      </div>
+                      <div
+                        className="mono"
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          fontSize: 11,
+                          color: 'var(--text-muted)',
+                          marginTop: 5,
+                        }}
+                      >
+                        <span>
+                          {m.sheets.length} {t(lang, 'sheets')}
+                        </span>
+                        <span style={{ color: 'var(--emerald-text)' }}>
+                          {formatNum(m.utilizationPercent, 1)}%
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeMat && (
+                <div>
+                  <div className="form-label" style={{ marginBottom: 8 }}>
+                    {t(lang, 'sheetMaps')} ({activeMat.sheets.length})
+                  </div>
+                  {activeMat.sheets.map((sh) => {
+                    const isCurrent = sh.sheetIndex === sheetIdx;
+                    const barColor =
+                      sh.utilizationPercent >= 78
+                        ? '#10b981'
+                        : sh.utilizationPercent >= 55
+                          ? '#f59e0b'
+                          : '#f43f5e';
+                    return (
+                      <button
+                        key={sh.sheetIndex}
+                        className={`sheet-selector-item ${isCurrent ? 'active' : ''}`}
+                        onClick={() => {
+                          setSheetIdx(sh.sheetIndex);
+                          setSelectedPart(null);
+                          resetView();
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
+                          <span>
+                            {t(lang, 'sheetWord')} #{sh.sheetIndex + 1}
+                          </span>
+                          <span className="mono">{formatNum(sh.utilizationPercent, 1)}%</span>
+                        </div>
+                        <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                          {sh.parts.length} {t(lang, 'parts')} · {formatNum(sh.cutLengthM, 1)} m ·{' '}
+                          {formatNum(sh.remnantAreaM2, 2)} m²
+                        </div>
+                        <div className="progress-bar">
+                          <div
+                            className="progress-fill"
+                            style={{ width: `${Math.min(100, sh.utilizationPercent)}%`, background: barColor }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Algorithm Benchmark */}
+          {activeMat && activeMat.benchmarks.length > 0 && (
+            <div className="card">
+              <div className="card-header">
+                <h3 className="card-title">
+                  <Award size={15} color="var(--emerald-text)" /> {t(lang, 'benchmarkTitle')}
+                </h3>
+              </div>
+              <div className="card-body" style={{ padding: '10px 14px' }}>
+                <table className="data-table" style={{ fontSize: 12 }}>
+                  <thead>
+                    <tr>
+                      <th>{t(lang, 'colStrategy')}</th>
+                      <th style={{ textAlign: 'right' }}>{t(lang, 'sheets')}</th>
+                      <th style={{ textAlign: 'right' }}>%</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeMat.benchmarks.map((b) => (
+                      <tr
+                        key={b.name}
+                        style={{
+                          background: b.isSelected ? 'var(--emerald-soft)' : undefined,
+                          color: b.isNaive ? 'var(--text-muted)' : undefined,
+                        }}
+                      >
+                        <td
+                          style={{
+                            fontWeight: b.isSelected ? 700 : 500,
+                            color: b.isSelected ? 'var(--emerald-text)' : undefined,
+                          }}
+                        >
+                          {b.isSelected ? '★ ' : ''}
+                          {b.name}
+                        </td>
+                        <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
+                          {b.sheetsCount}
+                        </td>
+                        <td className="mono" style={{ textAlign: 'right' }}>
+                          {formatNum(b.utilizationPercent, 1)}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Area: CAD Canvas + Per-Sheet BOM */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h3 className="card-title">
+                  <Layers size={15} color="var(--accent)" />
+                  {activeMat ? `${activeMat.material.name} — ${t(lang, 'sheetWord')} #${sheetIdx + 1}` : '—'}
+                </h3>
+                {activeSheet && (
+                  <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                    {activeSheet.width}×{activeSheet.height} mm · {formatNum(activeSheet.usedAreaM2, 2)} m² ·{' '}
+                    {t(lang, 'remnants')}: {formatNum(activeSheet.remnantAreaM2, 2)} m²
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ width: 12, height: 3, background: '#38bdf8', borderRadius: 2 }} />
+                  0.4 mm
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ width: 12, height: 4, background: '#f59e0b', borderRadius: 2 }} />
+                  2.0 mm
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ width: 10, height: 10, border: '1.5px dashed #10b981', borderRadius: 2 }} />
+                  {t(lang, 'remnants')}
+                </span>
+              </div>
+            </div>
+
+            <div className="card-body" style={{ padding: 14 }}>
+              {activeSheet && activeMat ? (
+                <div
+                  className="cad-stage"
+                  onMouseDown={handleMouseDown}
+                  onMouseMove={handleMouseMove}
+                  onMouseUp={handleMouseUp}
+                  onMouseLeave={handleMouseUp}
+                  onWheel={handleWheel}
+                >
+                  {selectedPart && (
+                    <div className="cad-inspector" onMouseDown={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                        <div>
+                          <span className="badge-tag badge-amber mono">
+                            #{selectedPart.labelIndex} · {selectedPart.code}
+                          </span>
+                          <div style={{ fontWeight: 700, fontSize: 13, marginTop: 6 }}>
+                            {selectedPart.name}
+                          </div>
+                        </div>
+                        <button
+                          className="btn-danger-ghost"
+                          onClick={() => setSelectedPart(null)}
+                          style={{ padding: 2 }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                      <div
+                        className="mono"
+                        style={{
+                          marginTop: 10,
+                          paddingTop: 8,
+                          borderTop: '1px solid rgba(255,255,255,0.08)',
+                          fontSize: 11.5,
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 1fr',
+                          gap: 6,
+                          color: '#a1a1aa',
+                        }}
+                      >
+                        <div style={{ whiteSpace: 'nowrap' }}>
+                          Size: <b style={{ color: '#fff' }}>{selectedPart.width}×{selectedPart.height}</b>
+                        </div>
+                        <div style={{ whiteSpace: 'nowrap' }}>
+                          Area: <b style={{ color: '#fff' }}>{formatNum((selectedPart.width * selectedPart.height) / 1_000_000, 3)} m²</b>
+                        </div>
+                        <div style={{ whiteSpace: 'nowrap' }}>
+                          X / Y: <b style={{ color: '#38bdf8' }}>{Math.round(selectedPart.x)}, {Math.round(selectedPart.y)}</b>
+                        </div>
+                        <div style={{ whiteSpace: 'nowrap' }}>
+                          Rot: <b style={{ color: selectedPart.rotated ? '#fbbf24' : '#71717a' }}>{selectedPart.rotated ? '90°' : '0°'}</b>
+                        </div>
+                      </div>
+                      <div className="mono" style={{ marginTop: 8, fontSize: 11, color: '#a1a1aa' }}>
+                        {t(lang, 'colEdges')}:{' '}
+                        <b style={{ color: '#fbbf24' }}>
+                          {fmtEdge(selectedPart.edges.top)}/{fmtEdge(selectedPart.edges.bottom)}/
+                          {fmtEdge(selectedPart.edges.left)}/{fmtEdge(selectedPart.edges.right)}
+                        </b>
+                      </div>
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      width: '100%',
+                      maxWidth: 880,
+                      transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                      transformOrigin: 'center center',
+                      transition: dragging ? 'none' : 'transform 0.12s ease-out',
+                    }}
+                  >
+                    <SheetSvg
+                      sheet={activeSheet}
+                      material={activeMat.material}
+                      selectedUid={selectedPart?.uid}
+                      onSelectPart={setSelectedPart}
+                      showRemnants={showRemnants}
+                      showEdges={showEdges}
+                      showGrid={showGrid}
+                      remnantLabel={t(lang, 'remnantLabel')}
+                    />
+                  </div>
+
+                  {/* Floating HUD */}
+                  <div className="cad-hud" onMouseDown={(e) => e.stopPropagation()}>
+                    <button
+                      className="cad-hud-btn"
+                      onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}
+                    >
+                      <ZoomOut size={14} />
+                    </button>
+                    <span className="mono" style={{ fontSize: 11.5, minWidth: 40, textAlign: 'center', color: '#f4f4f5' }}>
+                      {Math.round(zoom * 100)}%
+                    </span>
+                    <button
+                      className="cad-hud-btn"
+                      onClick={() => setZoom((z) => Math.min(2.4, +(z + 0.15).toFixed(2)))}
+                    >
+                      <ZoomIn size={14} />
+                    </button>
+                    <button className="cad-hud-btn" onClick={resetView}>
+                      <Maximize2 size={13} />
+                    </button>
+
+                    <div className="cad-hud-sep" />
+
+                    <button
+                      className={`cad-hud-btn ${showRemnants ? 'active' : ''}`}
+                      onClick={() => setShowRemnants((v) => !v)}
+                    >
+                      {t(lang, 'remnants')}
+                    </button>
+                    <button
+                      className={`cad-hud-btn ${showEdges ? 'active' : ''}`}
+                      onClick={() => setShowEdges((v) => !v)}
+                    >
+                      {t(lang, 'edgeBanding')}
+                    </button>
+                    <button
+                      className={`cad-hud-btn ${showGrid ? 'active' : ''}`}
+                      onClick={() => setShowGrid((v) => !v)}
+                    >
+                      <Grid3X3 size={13} /> {t(lang, 'grid')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ textAlign: 'center', padding: 48, color: 'var(--text-muted)' }}>—</div>
+              )}
+            </div>
+          </div>
+
+          {/* Per-sheet parts table */}
+          {activeSheet && (
+            <div className="card">
+              <div className="card-header">
+                <h3 className="card-title">
+                  {t(lang, 'sheetPartsTitle')} #{sheetIdx + 1}
+                  <span className="nav-tab-badge">
+                    {activeSheet.parts.length} {t(lang, 'parts')}
+                  </span>
+                </h3>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  {t(lang, 'sheetPartsHint')}
+                </span>
+              </div>
+              <div className="table-wrap" style={{ maxHeight: 270, overflowY: 'auto' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 54 }}>#</th>
+                      <th style={{ width: 84 }}>{t(lang, 'colCode')}</th>
+                      <th>{t(lang, 'colPart')}</th>
+                      <th style={{ textAlign: 'right' }}>{t(lang, 'colSize')}</th>
+                      <th style={{ textAlign: 'right' }}>X, Y</th>
+                      <th>{t(lang, 'colEdges')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeSheet.parts.map((p) => {
+                      const isSel = selectedPart?.uid === p.uid;
+                      return (
+                        <tr
+                          key={p.uid}
+                          onClick={() => setSelectedPart(isSel ? null : p)}
+                          style={{
+                            cursor: 'pointer',
+                            background: isSel ? 'var(--accent-soft)' : undefined,
+                          }}
+                        >
+                          <td className="mono" style={{ fontWeight: 700, color: isSel ? 'var(--accent-text)' : undefined }}>
+                            #{p.labelIndex}
+                          </td>
+                          <td className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                            {p.code}
+                          </td>
+                          <td style={{ fontWeight: 600 }}>
+                            {p.name}
+                            {p.rotated && (
+                              <span className="badge-tag badge-amber" style={{ marginLeft: 7 }}>
+                                ↻ 90°
+                              </span>
+                            )}
+                          </td>
+                          <td className="mono" style={{ textAlign: 'right' }}>
+                            {p.width} × {p.height}
+                          </td>
+                          <td className="mono" style={{ textAlign: 'right', color: 'var(--text-muted)' }}>
+                            {Math.round(p.x)}, {Math.round(p.y)}
+                          </td>
+                          <td className="mono" style={{ fontSize: 12 }}>
+                            {fmtEdge(p.edges.top)} / {fmtEdge(p.edges.bottom)} / {fmtEdge(p.edges.left)} /{' '}
+                            {fmtEdge(p.edges.right)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

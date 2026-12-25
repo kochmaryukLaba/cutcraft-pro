@@ -1,0 +1,588 @@
+import React, { useState } from 'react';
+import {
+  Copy,
+  Plus,
+  Trash2,
+  Layers,
+  Package,
+  Wrench,
+  RotateCw,
+  Box,
+  FileSpreadsheet,
+  Search,
+} from 'lucide-react';
+import {
+  CurrencyCode,
+  EdgeType,
+  HardwareCategory,
+  HardwareItem,
+  LanguageCode,
+  MaterialSheet,
+  PartEdges,
+  PartItem,
+} from '../types';
+import { formatMoney } from '../utils/format';
+import { HARDWARE_CAT_LABELS, t } from '../utils/i18n';
+
+interface PartsEditorProps {
+  materials: MaterialSheet[];
+  parts: PartItem[];
+  hardware: HardwareItem[];
+  currency: CurrencyCode;
+  lang: LanguageCode;
+  onMaterialsChange: (next: MaterialSheet[]) => void;
+  onPartsChange: (next: PartItem[]) => void;
+  onHardwareChange: (next: HardwareItem[]) => void;
+  onOpenCabinetBuilder: () => void;
+  onOpenCsvImport: () => void;
+}
+
+const NEXT_EDGE: Record<EdgeType, EdgeType> = {
+  none: 'pvc04',
+  pvc04: 'pvc20',
+  pvc20: 'none',
+};
+
+export const PartsEditor: React.FC<PartsEditorProps> = ({
+  materials,
+  parts,
+  hardware,
+  currency,
+  lang,
+  onMaterialsChange,
+  onPartsChange,
+  onHardwareChange,
+  onOpenCabinetBuilder,
+  onOpenCsvImport,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterMatId, setFilterMatId] = useState<string>('all');
+
+  const updateMaterial = (id: string, patch: Partial<MaterialSheet>) => {
+    onMaterialsChange(materials.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+  };
+
+  const addMaterial = () => {
+    onMaterialsChange([
+      ...materials,
+      {
+        id: `mat-${Date.now()}`,
+        name: 'MFC 16mm — New Decor',
+        code: 'NEW-16',
+        thickness: 16,
+        width: 2800,
+        height: 2070,
+        pricePerSheet: 68,
+        hasGrain: false,
+        color: '#93c5fd',
+        edgeColor: '#2563eb',
+      },
+    ]);
+  };
+
+  const deleteMaterial = (id: string) => {
+    if (materials.length <= 1) return;
+    const remaining = materials.filter((m) => m.id !== id);
+    onMaterialsChange(remaining);
+    onPartsChange(parts.map((p) => (p.materialId === id ? { ...p, materialId: remaining[0].id } : p)));
+  };
+
+  const updatePart = (id: string, patch: Partial<PartItem>) => {
+    onPartsChange(parts.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  };
+
+  const cycleEdge = (part: PartItem, side: keyof PartEdges) => {
+    updatePart(part.id, {
+      edges: { ...part.edges, [side]: NEXT_EDGE[part.edges[side]] },
+    });
+  };
+
+  const addPart = () => {
+    const firstMat = filterMatId !== 'all' ? filterMatId : (materials[0]?.id ?? '');
+    onPartsChange([
+      ...parts,
+      {
+        id: `p-${Date.now()}`,
+        name: 'New Panel Part',
+        materialId: firstMat,
+        width: 600,
+        height: 400,
+        qty: 2,
+        allowRotate: true,
+        edges: { top: 'pvc20', bottom: 'none', left: 'none', right: 'none' },
+      },
+    ]);
+  };
+
+  const duplicatePart = (part: PartItem) => {
+    onPartsChange([
+      ...parts,
+      {
+        ...part,
+        id: `p-${Date.now()}`,
+        name: `${part.name} (copy)`,
+        edges: { ...part.edges },
+      },
+    ]);
+  };
+
+  const deletePart = (id: string) => {
+    onPartsChange(parts.filter((p) => p.id !== id));
+  };
+
+  const updateHardware = (id: string, patch: Partial<HardwareItem>) => {
+    onHardwareChange(hardware.map((h) => (h.id === id ? { ...h, ...patch } : h)));
+  };
+
+  const addHardware = () => {
+    onHardwareChange([
+      ...hardware,
+      {
+        id: `h-${Date.now()}`,
+        name: 'New Hardware Fitting',
+        unit: 'pcs',
+        qty: 4,
+        unitPrice: 5.5,
+        category: 'other',
+      },
+    ]);
+  };
+
+  const deleteHardware = (id: string) => {
+    onHardwareChange(hardware.filter((h) => h.id !== id));
+  };
+
+  const filteredParts = parts.filter((p) => {
+    if (filterMatId !== 'all' && p.materialId !== filterMatId) return false;
+    if (searchQuery.trim() && !p.name.toLowerCase().includes(searchQuery.trim().toLowerCase())) {
+      return false;
+    }
+    return true;
+  });
+
+  const totalPartsQty = parts.reduce((s, p) => s + Math.max(0, p.qty), 0);
+  const totalHardwareSum = hardware.reduce((s, h) => s + h.qty * h.unitPrice, 0);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Sheet Materials */}
+      <section className="card">
+        <div className="card-header">
+          <h2 className="card-title">
+            <Layers size={16} color="var(--accent)" />
+            {t(lang, 'sheetMaterials')}
+            <span className="nav-tab-badge">{materials.length}</span>
+          </h2>
+          <button className="btn btn-sm" onClick={addMaterial}>
+            <Plus size={14} /> {t(lang, 'addMaterial')}
+          </button>
+        </div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th style={{ width: 38 }}>{t(lang, 'colColor')}</th>
+                <th>{t(lang, 'colPanelName')}</th>
+                <th style={{ width: 120 }}>{t(lang, 'colCode')}</th>
+                <th style={{ width: 82 }}>{t(lang, 'colThick')}</th>
+                <th style={{ width: 100 }}>{t(lang, 'colLength')}</th>
+                <th style={{ width: 100 }}>{t(lang, 'colWidth')}</th>
+                <th style={{ width: 124 }}>{t(lang, 'colSheetPrice')}</th>
+                <th style={{ width: 120 }}>{t(lang, 'colGrain')}</th>
+                <th style={{ width: 40 }} />
+              </tr>
+            </thead>
+            <tbody>
+              {materials.map((m) => (
+                <tr key={m.id}>
+                  <td>
+                    <input
+                      type="color"
+                      value={m.color}
+                      onChange={(e) => updateMaterial(m.id, { color: e.target.value })}
+                      style={{ width: 24, height: 24, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input"
+                      style={{ fontWeight: 600 }}
+                      value={m.name}
+                      onChange={(e) => updateMaterial(m.id, { name: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input mono"
+                      value={m.code}
+                      onChange={(e) => updateMaterial(m.id, { code: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input input-mono"
+                      type="number"
+                      min={3}
+                      max={50}
+                      value={m.thickness}
+                      onChange={(e) => updateMaterial(m.id, { thickness: Number(e.target.value) || 16 })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input input-mono"
+                      type="number"
+                      min={500}
+                      max={4000}
+                      value={m.width}
+                      onChange={(e) => updateMaterial(m.id, { width: Number(e.target.value) || 2800 })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input input-mono"
+                      type="number"
+                      min={500}
+                      max={3000}
+                      value={m.height}
+                      onChange={(e) => updateMaterial(m.id, { height: Number(e.target.value) || 2070 })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input input-mono"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={m.pricePerSheet}
+                      onChange={(e) => updateMaterial(m.id, { pricePerSheet: Number(e.target.value) || 0 })}
+                    />
+                  </td>
+                  <td>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        cursor: 'pointer',
+                        fontSize: 12,
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={m.hasGrain}
+                        onChange={(e) => updateMaterial(m.id, { hasGrain: e.target.checked })}
+                      />
+                      {m.hasGrain ? t(lang, 'grainYes') : t(lang, 'grainNo')}
+                    </label>
+                  </td>
+                  <td>
+                    <button
+                      className="btn-danger-ghost"
+                      onClick={() => deleteMaterial(m.id)}
+                      disabled={materials.length <= 1}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Cut List */}
+      <section className="card">
+        <div className="card-header">
+          <h2 className="card-title">
+            <Package size={16} color="var(--accent)" />
+            {t(lang, 'cutListTitle')}
+            <span className="nav-tab-badge">
+              {parts.length} / {totalPartsQty} {t(lang, 'parts')}
+            </span>
+          </h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-emerald btn-sm" onClick={onOpenCabinetBuilder}>
+              <Box size={14} /> {t(lang, 'cabinetBuilder')}
+            </button>
+            <button className="btn btn-sm" onClick={onOpenCsvImport}>
+              <FileSpreadsheet size={14} /> {t(lang, 'importCsv')}
+            </button>
+            <button className="btn btn-primary btn-sm" onClick={addPart}>
+              <Plus size={14} /> {t(lang, 'addPart')}
+            </button>
+          </div>
+        </div>
+
+        <div
+          style={{
+            padding: '10px 18px',
+            background: 'var(--bg-elevated)',
+            borderBottom: '1px solid var(--border)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', width: 220 }}>
+              <Search
+                size={14}
+                color="var(--text-muted)"
+                style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }}
+              />
+              <input
+                className="input"
+                style={{ paddingLeft: 30 }}
+                placeholder={t(lang, 'searchParts')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <select
+              className="select"
+              style={{ width: 230 }}
+              value={filterMatId}
+              onChange={(e) => setFilterMatId(e.target.value)}
+            >
+              <option value="all">
+                {t(lang, 'allMaterials')} ({materials.length})
+              </option>
+              {materials.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+            <span>{t(lang, 'edgeHint')}</span>
+            <span className="edge-pill pvc04" style={{ width: 'auto', padding: '0 6px' }}>0.4</span>
+            <span className="edge-pill pvc20" style={{ width: 'auto', padding: '0 6px' }}>2.0</span>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>{t(lang, 'colPart')}</th>
+                <th style={{ width: 230 }}>{t(lang, 'colMaterial')}</th>
+                <th style={{ width: 92 }}>{t(lang, 'colLength')}</th>
+                <th style={{ width: 92 }}>{t(lang, 'colWidth')}</th>
+                <th style={{ width: 68 }}>{t(lang, 'colQty')}</th>
+                <th style={{ width: 78, textAlign: 'center' }}>{t(lang, 'colRotate')}</th>
+                <th style={{ width: 124 }}>{t(lang, 'colEdges')}</th>
+                <th style={{ width: 68 }} />
+              </tr>
+            </thead>
+            <tbody>
+              {filteredParts.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <input
+                      className="cell-input"
+                      style={{ fontWeight: 500 }}
+                      value={p.name}
+                      onChange={(e) => updatePart(p.id, { name: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <select
+                      className="cell-select"
+                      value={p.materialId}
+                      onChange={(e) => updatePart(p.id, { materialId: e.target.value })}
+                    >
+                      {materials.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input input-mono"
+                      type="number"
+                      min={30}
+                      max={3500}
+                      value={p.width}
+                      onChange={(e) => updatePart(p.id, { width: Math.max(10, Number(e.target.value) || 0) })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input input-mono"
+                      type="number"
+                      min={30}
+                      max={3500}
+                      value={p.height}
+                      onChange={(e) => updatePart(p.id, { height: Math.max(10, Number(e.target.value) || 0) })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input input-mono"
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={p.qty}
+                      onChange={(e) => updatePart(p.id, { qty: Math.max(1, Number(e.target.value) || 1) })}
+                    />
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    <button
+                      className="btn btn-sm"
+                      style={{
+                        padding: '4px 8px',
+                        color: p.allowRotate ? 'var(--emerald-text)' : 'var(--text-muted)',
+                        borderColor: p.allowRotate ? 'rgba(16,185,129,0.35)' : 'var(--border)',
+                        background: p.allowRotate ? 'var(--emerald-soft)' : 'transparent',
+                      }}
+                      onClick={() => updatePart(p.id, { allowRotate: !p.allowRotate })}
+                    >
+                      <RotateCw size={13} />
+                    </button>
+                  </td>
+                  <td>
+                    <div className="edge-grid">
+                      {(
+                        [
+                          ['top', 'T'],
+                          ['bottom', 'B'],
+                          ['left', 'L'],
+                          ['right', 'R'],
+                        ] as const
+                      ).map(([side, label]) => (
+                        <button
+                          key={side}
+                          type="button"
+                          className={`edge-pill ${p.edges[side] !== 'none' ? p.edges[side] : ''}`}
+                          onClick={() => cycleEdge(p, side)}
+                        >
+                          {p.edges[side] === 'none'
+                            ? label
+                            : p.edges[side] === 'pvc04'
+                              ? '0.4'
+                              : '2.0'}
+                        </button>
+                      ))}
+                    </div>
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 2 }}>
+                      <button className="btn-danger-ghost" onClick={() => duplicatePart(p)}>
+                        <Copy size={13} />
+                      </button>
+                      <button className="btn-danger-ghost" onClick={() => deletePart(p.id)}>
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Hardware BOM */}
+      <section className="card">
+        <div className="card-header">
+          <h2 className="card-title">
+            <Wrench size={16} color="var(--accent)" />
+            {t(lang, 'hardwareTitle')}
+            <span className="nav-tab-badge">{formatMoney(totalHardwareSum, currency)}</span>
+          </h2>
+          <button className="btn btn-sm" onClick={addHardware}>
+            <Plus size={14} /> {t(lang, 'addHardware')}
+          </button>
+        </div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>{t(lang, 'colPart')}</th>
+                <th style={{ width: 150 }}>{t(lang, 'colCategory')}</th>
+                <th style={{ width: 84 }}>{t(lang, 'colQty')}</th>
+                <th style={{ width: 84 }}>{t(lang, 'colUnit')}</th>
+                <th style={{ width: 120 }}>{t(lang, 'colUnitPrice')}</th>
+                <th style={{ width: 126, textAlign: 'right' }}>{t(lang, 'colTotal')}</th>
+                <th style={{ width: 40 }} />
+              </tr>
+            </thead>
+            <tbody>
+              {hardware.map((h) => (
+                <tr key={h.id}>
+                  <td>
+                    <input
+                      className="cell-input"
+                      value={h.name}
+                      onChange={(e) => updateHardware(h.id, { name: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <select
+                      className="cell-select"
+                      value={h.category}
+                      onChange={(e) =>
+                        updateHardware(h.id, { category: e.target.value as HardwareCategory })
+                      }
+                    >
+                      {(Object.keys(HARDWARE_CAT_LABELS) as HardwareCategory[]).map((cat) => (
+                        <option key={cat} value={cat}>
+                          {HARDWARE_CAT_LABELS[cat][lang]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input input-mono"
+                      type="number"
+                      min={0}
+                      value={h.qty}
+                      onChange={(e) => updateHardware(h.id, { qty: Math.max(0, Number(e.target.value) || 0) })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input"
+                      value={h.unit}
+                      onChange={(e) => updateHardware(h.id, { unit: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="cell-input input-mono"
+                      type="number"
+                      min={0}
+                      step={0.5}
+                      value={h.unitPrice}
+                      onChange={(e) =>
+                        updateHardware(h.id, { unitPrice: Math.max(0, Number(e.target.value) || 0) })
+                      }
+                    />
+                  </td>
+                  <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
+                    {formatMoney(h.qty * h.unitPrice, currency)}
+                  </td>
+                  <td>
+                    <button className="btn-danger-ghost" onClick={() => deleteHardware(h.id)}>
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+};
