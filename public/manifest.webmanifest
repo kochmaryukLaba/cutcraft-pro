@@ -1,0 +1,20 @@
+{
+  "name": "CutCraft Pro",
+  "short_name": "CutCraft",
+  "description": "Industrial 2D sheet nesting, 3D parametric cabinet CAD, shop economics & A4 labels for furniture workshops.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
