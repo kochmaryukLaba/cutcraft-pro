@@ -1,5 +1,7 @@
 # CutCraft Pro
 
+**[Open the live demo](https://cutcraft-pro.cutcraft.workers.dev/)** (no sign-up; your data stays in your browser)
+
 Industrial 2D sheet nesting, 3D parametric cabinet CAD, production economics, and print-ready workshop documentation for custom furniture & millwork shops.
 
 Runs 100% client-side with offline PWA support, bundled fonts, and zero external API calls.
