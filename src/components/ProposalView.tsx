@@ -20,7 +20,9 @@ import {
 } from '../types';
 import { exportProjectCsv, exportProjectJson, formatMoney, formatNum } from '../utils/format';
 import { t } from '../utils/i18n';
+import { resolveMachine } from '../engine/packer';
 import { SheetSvg } from './SheetSvg';
+import { UnplacedAlert } from './UnplacedAlert';
 
 interface ProposalViewProps {
   project: ProjectData;
@@ -92,6 +94,11 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
     economics.clientPrice - clientMaterialsPrice - clientHardwarePrice - clientProductionPrice
   );
 
+  const handlePrint = () => {
+    if (packing.totalUnplaced > 0 && !window.confirm(t(lang, 'unplacedPrintConfirm'))) return;
+    window.print();
+  };
+
   const matMap = new Map(project.materials.map((m) => [m.id, m]));
 
   const allLabels = packing.byMaterial.flatMap((m) =>
@@ -106,6 +113,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <UnplacedAlert packing={packing} lang={lang} showPriceNote />
       <div className="card no-print">
         <div className="card-header">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -142,7 +150,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
             <button className="btn btn-sm" onClick={() => exportProjectJson(project)}>
               <FileJson size={14} /> JSON
             </button>
-            <button className="btn btn-emerald" onClick={() => window.print()}>
+            <button className="btn btn-emerald" onClick={handlePrint}>
               <Printer size={15} /> {t(lang, 'printPdf')}
             </button>
           </div>
@@ -486,7 +494,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
               </tbody>
             </table>
 
-            <h3 style={{ margin: '20px 0 8px', fontSize: 15 }}>2. CNC Beam Saw Nesting Layouts</h3>
+            <h3 style={{ margin: '20px 0 8px', fontSize: 15 }}>{t(lang, resolveMachine(project.cutting) === 'saw' ? 'mapsTitleSaw' : 'mapsTitleNesting')}</h3>
             {packing.byMaterial.map((m) =>
               m.sheets.map((sh) => (
                 <div
@@ -562,7 +570,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                         {material.code} · {material.thickness} mm
                       </div>
                     </div>
-                    <MiniEdgeIcon edges={part.edges} />
+                    <MiniEdgeIcon edges={part.origEdges} />
                   </div>
 
                   <div

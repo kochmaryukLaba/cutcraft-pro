@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AlertTriangle,
   Scissors,
   Sliders,
   Sparkles,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   CurrencyCode,
+  CuttingMachine,
   CuttingSettings,
   LanguageCode,
   PackingStrategy,
@@ -22,7 +22,9 @@ import {
 } from '../types';
 import { formatMoney, formatNum } from '../utils/format';
 import { t } from '../utils/i18n';
+import { countAutoVariants, resolveMachine } from '../engine/packer';
 import { SheetSvg } from './SheetSvg';
+import { UnplacedAlert } from './UnplacedAlert';
 
 interface CuttingMapProps {
   packing: PackingSummary;
@@ -99,6 +101,10 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
     setZoom((z) => Math.min(2.4, Math.max(0.5, +(z + delta).toFixed(2))));
   };
 
+  const machine = resolveMachine(settings);
+  const isSaw = machine === 'saw';
+  const shownStrategy = isSaw && settings.strategy !== 'guillotine' ? 'auto' : settings.strategy;
+
   const fmtEdge = (e: string) => (e === 'none' ? '—' : e === 'pvc04' ? '0.4' : '2.0');
 
   return (
@@ -151,12 +157,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
         )}
       </div>
 
-      {packing.totalUnplaced > 0 && (
-        <div className="alert-banner">
-          <AlertTriangle size={18} />
-          <span>{t(lang, 'unplacedWarn')}</span>
-        </div>
-      )}
+      <UnplacedAlert packing={packing} lang={lang} />
 
       <div className="cutting-layout">
         {/* Left Controls */}
@@ -169,17 +170,37 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
             </div>
             <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
               <div className="form-field">
+                <label className="form-label" htmlFor="cutting-machine">
+                  {t(lang, 'machine')}
+                </label>
+                <select
+                  id="cutting-machine"
+                  className="select"
+                  value={machine}
+                  onChange={(e) => updateSetting('machine', e.target.value as CuttingMachine)}
+                >
+                  <option value="saw">{t(lang, 'machineSaw')}</option>
+                  <option value="nesting">{t(lang, 'machineNesting')}</option>
+                </select>
+              </div>
+
+              <div className="form-field">
                 <label className="form-label">{t(lang, 'strategy')}</label>
                 <select
                   className="select"
-                  value={settings.strategy}
+                  value={shownStrategy}
                   onChange={(e) => updateSetting('strategy', e.target.value as PackingStrategy)}
                 >
-                  <option value="auto">{t(lang, 'stratAuto')}</option>
-                  <option value="maxrects-bssf">{t(lang, 'stratBssf')}</option>
-                  <option value="maxrects-baf">{t(lang, 'stratBaf')}</option>
+                  <option value="auto">
+                    {t(lang, 'stratAuto').replace('{n}', String(countAutoVariants(machine)))}
+                  </option>
+                  <option value="maxrects-bssf" disabled={isSaw}>{t(lang, 'stratBssf')}</option>
+                  <option value="maxrects-baf" disabled={isSaw}>{t(lang, 'stratBaf')}</option>
                   <option value="guillotine">{t(lang, 'stratGuil')}</option>
                 </select>
+                {isSaw && (
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t(lang, 'sawStrategyHint')}</div>
+                )}
               </div>
 
               <div className="grid-2" style={{ gap: 10 }}>

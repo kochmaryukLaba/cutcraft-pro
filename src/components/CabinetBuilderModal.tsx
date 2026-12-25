@@ -1,8 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { Box, X, Sparkles, Plus, Rotate3d } from 'lucide-react';
 import { HardwareItem, LanguageCode, MaterialSheet, PartItem } from '../types';
-import { CabinetSpec, CabinetType, generateCabinetModule } from '../engine/cabinetGenerator';
-import { t } from '../utils/i18n';
+import {
+  CabinetError,
+  CabinetSpec,
+  CabinetType,
+  generateCabinetModule,
+  resolveCabinetSize,
+} from '../engine/cabinetGenerator';
+import { DictKey, t } from '../utils/i18n';
 
 interface CabinetBuilderModalProps {
   materials: MaterialSheet[];
@@ -20,6 +26,11 @@ const CABINET_PRESETS: Record<
   'drawer-unit': { name: 'Drawer Chest / Bank', w: 800, h: 820, d: 500, shelves: 0, drawers: 4, doors: 0 },
   wardrobe: { name: 'Tall Hinged Wardrobe', w: 1000, h: 2200, d: 580, shelves: 4, drawers: 0, doors: 2 },
   desk: { name: 'Executive / Office Desk', w: 1400, h: 750, d: 700, shelves: 0, drawers: 0, doors: 0 },
+};
+
+const ERROR_TEXT: Record<CabinetError, DictKey> = {
+  'drawer-depth': 'errDrawerDepth',
+  'drawer-height': 'errDrawerHeight',
 };
 
 interface Box3D {
@@ -146,6 +157,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
   };
 
   const preview = useMemo(() => generateCabinetModule(spec, materials), [spec, materials]);
+  const size = useMemo(() => resolveCabinetSize(spec), [spec]);
   const totalPartsCount = preview.parts.reduce((s, p) => s + p.qty, 0);
 
   const corpusMat = materials.find((m) => m.id === spec.corpusMaterialId);
@@ -154,9 +166,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
   const fColor = facadeMat?.color ?? '#e2e8f0';
 
   const faces3d = useMemo(() => {
-    const W = spec.width;
-    const H = spec.height;
-    const D = spec.depth;
+    const { W, H, D, doors } = size;
     const T = corpusMat?.thickness ?? 16;
     const boxes: Box3D[] = [];
 
@@ -169,7 +179,13 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
       boxes.push({ cx: -W / 2 + T / 2, cy: 0, cz: 0, sx: T, sy: H, sz: D, color: cColor });
       boxes.push({ cx: W / 2 - T / 2, cy: 0, cz: 0, sx: T, sy: H, sz: D, color: cColor });
       boxes.push({ cx: 0, cy: -H / 2 + T / 2, cz: 0, sx: W - 2 * T, sy: T, sz: D, color: cColor });
-      boxes.push({ cx: 0, cy: H / 2 - T / 2, cz: 0, sx: W - 2 * T, sy: T, sz: D, color: cColor });
+      if (spec.type === 'base-cabinet') {
+        for (const cz of [D / 2 - 50, -D / 2 + 50]) {
+          boxes.push({ cx: 0, cy: H / 2 - T / 2, cz, sx: W - 2 * T, sy: T, sz: 100, color: cColor });
+        }
+      } else {
+        boxes.push({ cx: 0, cy: H / 2 - T / 2, cz: 0, sx: W - 2 * T, sy: T, sz: D, color: cColor });
+      }
       if (spec.backMaterialId) {
         boxes.push({ cx: 0, cy: 0, cz: -D / 2 + 4, sx: W - 8, sy: H - 8, sz: 6, color: '#cbd5e1' });
       }
@@ -184,12 +200,12 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
           boxes.push({ cx: 0, cy: y, cz: D / 2 + T / 2 + 2, sx: W - 6, sy: dh - 6, sz: T, color: fColor });
           boxes.push({ cx: 0, cy: y, cz: D / 2 + T + 12, sx: Math.min(180, W * 0.28), sy: 14, sz: 12, color: '#27272a' });
         }
-      } else if (spec.doors > 0) {
-        const dw = (W - 6 * spec.doors) / spec.doors;
-        for (let i = 0; i < spec.doors; i++) {
-          const x = spec.doors === 1 ? 0 : i === 0 ? -W / 4 : W / 4;
+      } else if (doors > 0) {
+        const dw = (W - 6 * doors) / doors;
+        for (let i = 0; i < doors; i++) {
+          const x = doors === 1 ? 0 : i === 0 ? -W / 4 : W / 4;
           boxes.push({ cx: x, cy: 0, cz: D / 2 + T / 2 + 2, sx: dw, sy: H - 6, sz: T, color: fColor });
-          const hx = spec.doors === 1 ? W / 2 - 48 : i === 0 ? -36 : 36;
+          const hx = doors === 1 ? W / 2 - 48 : i === 0 ? -36 : 36;
           boxes.push({ cx: hx, cy: 0, cz: D / 2 + T + 12, sx: 14, sy: Math.min(180, H * 0.22), sz: 12, color: '#27272a' });
         }
       }
@@ -197,7 +213,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
 
     const maxDim = Math.max(W, H, D, 600);
     return buildFaces(boxes, yaw, pitch, 195 / maxDim);
-  }, [spec, corpusMat, cColor, fColor, yaw, pitch]);
+  }, [spec, size, corpusMat, cColor, fColor, yaw, pitch]);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -304,7 +320,10 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                       min={0}
                       max={8}
                       value={spec.drawers}
-                      onChange={(e) => setSpec({ ...spec, drawers: Math.max(0, Number(e.target.value) || 0) })}
+                      onChange={(e) => {
+                        const drawers = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                        setSpec({ ...spec, drawers, doors: drawers > 0 ? 0 : spec.doors });
+                      }}
                     />
                   </div>
                   <div className="form-field">
@@ -313,7 +332,10 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                       className="select"
                       value={spec.doors}
                       disabled={spec.type === 'drawer-unit'}
-                      onChange={(e) => setSpec({ ...spec, doors: Number(e.target.value) })}
+                      onChange={(e) => {
+                        const doors = Number(e.target.value);
+                        setSpec({ ...spec, doors, drawers: doors > 0 ? 0 : spec.drawers });
+                      }}
                     >
                       <option value={0}>None</option>
                       <option value={1}>1 Door</option>
@@ -321,6 +343,10 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                     </select>
                   </div>
                 </div>
+              )}
+
+              {spec.type !== 'desk' && spec.type !== 'drawer-unit' && (
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t(lang, 'drawersOrDoors')}</div>
               )}
 
               <div className="form-field">
@@ -414,7 +440,7 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                   }}
                 >
                   <Rotate3d size={13} color="#f59e0b" />
-                  3D Orbit · {spec.width}×{spec.height}×{spec.depth} mm
+                  3D Orbit · {size.W}×{size.H}×{size.D} mm
                 </div>
 
                 <div
@@ -490,12 +516,31 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
           </div>
         </div>
 
+        {(preview.errors.length > 0 || preview.warnings.length > 0) && (
+          <div
+            role="alert"
+            style={{
+              padding: '10px 20px',
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: preview.errors.length > 0 ? 'var(--rose-text)' : 'var(--accent-text)',
+              background: preview.errors.length > 0 ? 'var(--rose-soft)' : 'var(--accent-soft)',
+            }}
+          >
+            {preview.errors.map((err) => (
+              <div key={err}>{t(lang, ERROR_TEXT[err])}</div>
+            ))}
+            {preview.warnings.length > 0 && <div>{t(lang, 'warnNoDrawerBottom')}</div>}
+          </div>
+        )}
+
         <div className="modal-footer">
           <button className="btn" onClick={onClose}>
             {t(lang, 'cancel')}
           </button>
           <button
             className="btn btn-primary"
+            disabled={preview.errors.length > 0}
             onClick={() => {
               onAddModule(preview.parts, preview.hardware);
               onClose();

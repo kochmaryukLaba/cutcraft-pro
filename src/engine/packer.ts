@@ -1,4 +1,5 @@
 import {
+  CuttingMachine,
   CuttingSettings,
   MaterialPackingResult,
   MaterialSheet,
@@ -9,6 +10,7 @@ import {
   RemnantRect,
   SheetLayout,
   StrategyBenchmark,
+  UnplacedPart,
 } from '../types';
 
 interface Rect {
@@ -33,9 +35,12 @@ interface ExpandedPart {
 interface RawSheetResult {
   placed: PlacedPart[];
   freeRects: Rect[];
+  /** Сколько вычесть из ширины и высоты freeRects, чтобы получить чистый остаток. */
+  freeInset: number;
 }
 
 type HeuristicType = 'maxrects-bssf' | 'maxrects-baf' | 'guillotine';
+type SplitRule = 'max-area' | 'min-area';
 
 function rotateEdges(edges: PartEdges): PartEdges {
   return {
@@ -110,6 +115,10 @@ function subtractRect(free: Rect, used: Rect): Rect[] {
   return out;
 }
 
+/**
+ * Каждая деталь занимает (w + kerf) × (h + kerf) в области, увеличенной на kerf.
+ * Так пропил соблюдается со всех сторон, в каком бы порядке детали ни легли.
+ */
 function packMaxRects(
   parts: ExpandedPart[],
   usableW: number,
@@ -121,10 +130,12 @@ function packMaxRects(
 
   const createSheet = (): RawSheetResult => ({
     placed: [],
-    freeRects: [{ x: 0, y: 0, w: usableW, h: usableH }],
+    freeRects: [{ x: 0, y: 0, w: usableW + kerf, h: usableH + kerf }],
+    freeInset: kerf,
   });
 
-  const findBestInSheet = (sheet: RawSheetResult, part: ExpandedPart) => {
+  const findBestInSheet = (sheet: RawSheetResult, source: ExpandedPart) => {
+    const part = { w: source.w + kerf, h: source.h + kerf, canRotate: source.canRotate };
     let bestScore1 = Infinity;
     let bestScore2 = Infinity;
     let bestRect: { x: number; y: number; w: number; h: number; rotated: boolean } | null = null;
@@ -206,21 +217,17 @@ function packMaxRects(
       name: part.name,
       x: bp.x,
       y: bp.y,
-      width: bp.w,
-      height: bp.h,
+      width: bp.w - kerf,
+      height: bp.h - kerf,
       origWidth: part.w,
       origHeight: part.h,
       rotated: bp.rotated,
       edges: bp.rotated ? rotateEdges(part.edges) : part.edges,
+      origEdges: part.edges,
       colorIndex: part.colorIndex,
     });
 
-    const usedWithKerf: Rect = {
-      x: bp.x,
-      y: bp.y,
-      w: Math.min(bp.w + kerf, usableW - bp.x),
-      h: Math.min(bp.h + kerf, usableH - bp.y),
-    };
+    const usedWithKerf: Rect = { x: bp.x, y: bp.y, w: bp.w, h: bp.h };
 
     const nextFree: Rect[] = [];
     for (const free of sheet.freeRects) {
@@ -236,13 +243,15 @@ function packGuillotine(
   parts: ExpandedPart[],
   usableW: number,
   usableH: number,
-  kerf: number
+  kerf: number,
+  splitRule: SplitRule
 ): RawSheetResult[] {
   const sheets: RawSheetResult[] = [];
 
   const createSheet = (): RawSheetResult => ({
     placed: [],
     freeRects: [{ x: 0, y: 0, w: usableW, h: usableH }],
+    freeInset: 0,
   });
 
   for (const part of parts) {
@@ -310,6 +319,7 @@ function packGuillotine(
       origHeight: part.h,
       rotated: bestRotated,
       edges: bestRotated ? rotateEdges(part.edges) : part.edges,
+      origEdges: part.edges,
       colorIndex: part.colorIndex,
     });
 
@@ -318,7 +328,8 @@ function packGuillotine(
     const remW = free.w - pw - kerf;
     const remH = free.h - ph - kerf;
 
-    if (remW > remH) {
+    const splitVertically = splitRule === 'max-area' ? remW > remH : remW <= remH;
+    if (splitVertically) {
       if (remW > 0) {
         sheet.freeRects.push({ x: free.x + pw + kerf, y: free.y, w: remW, h: free.h });
       }
@@ -379,12 +390,16 @@ function countNaiveSheets(
 
 function extractNonOverlappingRemnants(
   freeRects: Rect[],
+  inset: number,
   minW: number,
   minH: number,
   trim: number
 ): RemnantRect[] {
-  const qualifies = (r: Rect) =>
-    (r.w >= minW && r.h >= minH) || (r.w >= minH && r.h >= minW);
+  const qualifies = (r: Rect) => {
+    const w = r.w - inset;
+    const h = r.h - inset;
+    return (w >= minW && h >= minH) || (w >= minH && h >= minW);
+  };
 
   let pool = freeRects.filter(qualifies).sort((a, b) => b.w * b.h - a.w * a.h);
   const chosen: Rect[] = [];
@@ -403,13 +418,11 @@ function extractNonOverlappingRemnants(
     pool = nextPool.sort((a, b) => b.w * b.h - a.w * a.h);
   }
 
-  return chosen.map((r) => ({
-    x: r.x + trim,
-    y: r.y + trim,
-    width: Math.round(r.w),
-    height: Math.round(r.h),
-    areaM2: (r.w * r.h) / 1_000_000,
-  }));
+  return chosen.map((r) => {
+    const w = Math.floor(r.w - inset);
+    const h = Math.floor(r.h - inset);
+    return { x: r.x + trim, y: r.y + trim, width: w, height: h, areaM2: (w * h) / 1_000_000 };
+  });
 }
 
 function calculateSheetCutLengthM(
@@ -467,6 +480,33 @@ function calculateSheetCutLengthM(
   return totalMm / 1000;
 }
 
+const SORT_VARIANTS: Array<{ label: string; compare: (a: ExpandedPart, b: ExpandedPart) => number }> = [
+  { label: 'Area', compare: (a, b) => b.w * b.h - a.w * a.h || Math.max(b.w, b.h) - Math.max(a.w, a.h) },
+  { label: 'MaxSide', compare: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h },
+  { label: 'Width', compare: (a, b) => b.w - a.w || b.h - a.h },
+  { label: 'Height', compare: (a, b) => b.h - a.h || b.w - a.w },
+];
+
+const HEURISTICS_BY_MACHINE: Record<CuttingMachine, HeuristicType[]> = {
+  saw: ['guillotine'],
+  nesting: ['maxrects-bssf', 'maxrects-baf', 'guillotine'],
+};
+
+const SPLIT_RULES: SplitRule[] = ['max-area', 'min-area'];
+
+/** В проектах, сохранённых до появления настройки, поля machine нет. */
+export function resolveMachine(settings: CuttingSettings): CuttingMachine {
+  return settings.machine === 'nesting' ? 'nesting' : 'saw';
+}
+
+/** Сколько вариантов раскладки перебирает режим «авто». */
+export function countAutoVariants(machine: CuttingMachine): number {
+  return HEURISTICS_BY_MACHINE[machine].reduce(
+    (n, h) => n + SORT_VARIANTS.length * (h === 'guillotine' ? SPLIT_RULES.length : 1),
+    0
+  );
+}
+
 function packMaterial(
   material: MaterialSheet,
   materialParts: PartItem[],
@@ -480,7 +520,7 @@ function packMaterial(
   const unplacedParts: PartItem[] = [];
 
   materialParts.forEach((part, idx) => {
-    const canRotate = settings.respectGrain && material.hasGrain ? part.allowRotate : true;
+    const canRotate = part.allowRotate || (material.hasGrain && !settings.respectGrain);
     const fitsNormal = part.width <= usableW && part.height <= usableH;
     const fitsRotated = canRotate && part.height <= usableW && part.width <= usableH;
 
@@ -528,20 +568,14 @@ function packMaterial(
   const sheetFullAreaM2 = (material.width * material.height) / 1_000_000;
   const totalPartsAreaM2 = expanded.reduce((s, p) => s + (p.w * p.h) / 1_000_000, 0);
 
-  const sortVariants: Array<{ label: string; list: ExpandedPart[] }> = [
-    {
-      label: 'Area',
-      list: [...expanded].sort((a, b) => b.w * b.h - a.w * a.h || Math.max(b.w, b.h) - Math.max(a.w, a.h)),
-    },
-    {
-      label: 'MaxSide',
-      list: [...expanded].sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h),
-    },
-  ];
+  const sortedLists = SORT_VARIANTS.map((v) => ({
+    label: v.label,
+    list: [...expanded].sort(v.compare),
+  }));
 
-  const allHeuristics: HeuristicType[] = ['maxrects-bssf', 'maxrects-baf', 'guillotine'];
-  const allowedHeuristics: HeuristicType[] =
-    settings.strategy === 'auto' ? allHeuristics : [settings.strategy];
+  const allHeuristics = HEURISTICS_BY_MACHINE[resolveMachine(settings)];
+  const requested = allHeuristics.filter((h) => h === settings.strategy);
+  const allowedHeuristics = requested.length > 0 ? requested : allHeuristics;
 
   let bestRaw: RawSheetResult[] = [];
   let bestLabel = '';
@@ -556,12 +590,21 @@ function packMaterial(
     let hBestRaw: RawSheetResult[] = [];
     let hBestSort = 'Area';
 
-    for (const sv of sortVariants) {
-      const raw =
-        h === 'guillotine'
-          ? packGuillotine(sv.list, usableW, usableH, settings.kerf)
-          : packMaxRects(sv.list, usableW, usableH, settings.kerf, h === 'maxrects-bssf' ? 'bssf' : 'baf');
+    const candidates = sortedLists.flatMap(({ label, list }) =>
+      h === 'guillotine'
+        ? SPLIT_RULES.map((rule) => ({
+            label,
+            raw: packGuillotine(list, usableW, usableH, settings.kerf, rule),
+          }))
+        : [
+            {
+              label,
+              raw: packMaxRects(list, usableW, usableH, settings.kerf, h === 'maxrects-bssf' ? 'bssf' : 'baf'),
+            },
+          ]
+    );
 
+    for (const { label, raw } of candidates) {
       const sheetCount = raw.length;
       const lastUsed =
         raw.length > 0
@@ -572,7 +615,7 @@ function packMaterial(
         hBestSheets = sheetCount;
         hBestLastUsed = lastUsed;
         hBestRaw = raw;
-        hBestSort = sv.label;
+        hBestSort = label;
       }
     }
 
@@ -628,6 +671,7 @@ function packMaterial(
     const usedAreaM2 = raw.placed.reduce((acc, p) => acc + (p.width * p.height) / 1_000_000, 0);
     const remnants = extractNonOverlappingRemnants(
       raw.freeRects,
+      raw.freeInset,
       settings.minRemnantW,
       settings.minRemnantH,
       settings.trim
@@ -704,7 +748,16 @@ export function runPacking(
 
   const totalSheets = byMaterial.reduce((s, m) => s + m.sheets.length, 0);
   const totalPartsPlaced = byMaterial.reduce((s, m) => s + m.totalPartsPlaced, 0);
-  const totalUnplaced = byMaterial.reduce((s, m) => s + m.unplacedParts.length, 0);
+  const materialIds = new Set(materials.map((m) => m.id));
+  const unplaced: UnplacedPart[] = [
+    ...byMaterial.flatMap((m) =>
+      m.unplacedParts.map((part) => ({ part, reason: 'oversize' as const }))
+    ),
+    ...parts
+      .filter((p) => p.qty > 0 && !materialIds.has(p.materialId))
+      .map((part) => ({ part, reason: 'no-material' as const })),
+  ];
+  const totalUnplaced = unplaced.reduce((s, u) => s + u.part.qty, 0);
   const totalSheetArea = byMaterial.reduce((s, m) => s + m.totalSheetAreaM2, 0);
   const totalUsedArea = byMaterial.reduce((s, m) => s + m.totalUsedAreaM2, 0);
   const avgUtilizationPercent = totalSheetArea > 0 ? (totalUsedArea / totalSheetArea) * 100 : 0;
@@ -717,6 +770,7 @@ export function runPacking(
     totalSheets,
     totalPartsPlaced,
     totalUnplaced,
+    unplaced,
     avgUtilizationPercent,
     totalCutLengthM,
     totalSavedSheets,

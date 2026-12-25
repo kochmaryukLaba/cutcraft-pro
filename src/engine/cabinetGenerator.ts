@@ -16,9 +16,33 @@ export interface CabinetSpec {
   backMaterialId: string;
 }
 
+export type CabinetError = 'drawer-depth' | 'drawer-height';
+export type CabinetWarning = 'no-drawer-bottom';
+
 export interface GeneratedModuleResult {
   parts: PartItem[];
   hardware: HardwareItem[];
+  /** При ошибках детали не создаются. */
+  errors: CabinetError[];
+  warnings: CabinetWarning[];
+}
+
+const SLIDE_LENGTHS = [500, 450, 400, 350, 300, 250];
+/** Запас глубины корпуса за направляющей. */
+const SLIDE_DEPTH_RESERVE = 60;
+const MIN_DRAWER_FRONT_H = 120;
+/** Дно входит в паз 8 мм с зазором 1 мм на каждую сторону. */
+const DRAWER_BOTTOM_INSERT = 7;
+
+/** Размеры, по которым считаются и детали, и 3D-превью. */
+export function resolveCabinetSize(spec: CabinetSpec) {
+  return {
+    W: Math.max(250, spec.width),
+    H: Math.max(250, spec.height),
+    D: Math.max(220, spec.depth),
+    // Фасады ящиков занимают всю высоту, поэтому двери вместе с ними невозможны.
+    doors: spec.drawers > 0 || spec.type === 'drawer-unit' ? 0 : spec.doors,
+  };
 }
 
 export function generateCabinetModule(
@@ -30,9 +54,7 @@ export function generateCabinetModule(
   const backMat = materials.find((m) => m.id === spec.backMaterialId);
 
   const T = corpusMat?.thickness ?? 16;
-  const W = Math.max(250, spec.width);
-  const H = Math.max(250, spec.height);
-  const D = Math.max(220, spec.depth);
+  const { W, H, D, doors } = resolveCabinetSize(spec);
   const innerW = Math.max(100, W - 2 * T);
   const shelfW = Math.max(100, innerW - 2);
   const shelfD = Math.max(150, D - 25);
@@ -41,6 +63,7 @@ export function generateCabinetModule(
 
   const parts: PartItem[] = [];
   const hardware: HardwareItem[] = [];
+  const warnings: CabinetWarning[] = [];
 
   if (spec.type === 'desk') {
     parts.push(
@@ -93,7 +116,18 @@ export function generateCabinetModule(
         category: 'fasteners',
       }
     );
-    return { parts, hardware };
+    return { parts, hardware, errors: [], warnings };
+  }
+
+  const slideLength = SLIDE_LENGTHS.find((l) => l <= D - SLIDE_DEPTH_RESERVE);
+  const drawerFacadeH =
+    spec.drawers > 0 ? Math.floor((H - 4 * (spec.drawers + 1)) / spec.drawers) : 0;
+
+  if (spec.drawers > 0) {
+    const errors: CabinetError[] = [];
+    if (slideLength === undefined) errors.push('drawer-depth');
+    if (drawerFacadeH < MIN_DRAWER_FRONT_H) errors.push('drawer-height');
+    if (errors.length > 0) return { parts: [], hardware: [], errors, warnings };
   }
 
   parts.push({
@@ -104,7 +138,8 @@ export function generateCabinetModule(
     height: D,
     qty: 2,
     allowRotate: !corpusMat.hasGrain,
-    edges: { top: 'pvc04', bottom: 'pvc04', left: 'pvc20', right: 'none' },
+    // width = высота шкафа, поэтому передний торец это top
+    edges: { top: 'pvc20', bottom: 'none', left: 'pvc04', right: 'pvc04' },
   });
 
   if (spec.type === 'base-cabinet') {
@@ -116,7 +151,7 @@ export function generateCabinetModule(
         width: innerW,
         height: D,
         qty: 1,
-        allowRotate: true,
+        allowRotate: !corpusMat.hasGrain,
         edges: { top: 'pvc20', bottom: 'none', left: 'none', right: 'none' },
       },
       {
@@ -146,7 +181,7 @@ export function generateCabinetModule(
       width: innerW,
       height: D,
       qty: 2,
-      allowRotate: true,
+      allowRotate: !corpusMat.hasGrain,
       edges: { top: 'pvc20', bottom: 'none', left: 'none', right: 'none' },
     });
   }
@@ -170,16 +205,14 @@ export function generateCabinetModule(
       width: shelfW,
       height: shelfD,
       qty: spec.shelves,
-      allowRotate: true,
+      allowRotate: !corpusMat.hasGrain,
       edges: { top: 'pvc20', bottom: 'pvc04', left: 'pvc04', right: 'pvc04' },
     });
   }
 
-  if (spec.drawers > 0) {
-    const drawerDepth = Math.max(250, Math.min(500, D - 60));
+  if (spec.drawers > 0 && slideLength !== undefined) {
     const drawerBoxW = Math.max(120, innerW - 26 - 2 * T);
     const drawerSideH = Math.max(100, Math.min(200, Math.floor((H - 60) / spec.drawers) - 45));
-    const drawerFacadeH = Math.max(120, Math.floor((H - 4 * (spec.drawers + 1)) / spec.drawers));
 
     parts.push(
       {
@@ -196,7 +229,7 @@ export function generateCabinetModule(
         id: uid(),
         name: `${prefix} — Drawer Side`,
         materialId: corpusMat.id,
-        width: drawerDepth,
+        width: slideLength,
         height: drawerSideH,
         qty: spec.drawers * 2,
         allowRotate: true,
@@ -214,9 +247,32 @@ export function generateCabinetModule(
       }
     );
 
+    if (backMat) {
+      parts.push({
+        id: uid(),
+        name: `${prefix} — Drawer Bottom`,
+        materialId: backMat.id,
+        width: drawerBoxW + 2 * DRAWER_BOTTOM_INSERT,
+        height: slideLength - 2 * T + 2 * DRAWER_BOTTOM_INSERT,
+        qty: spec.drawers,
+        allowRotate: true,
+        edges: { top: 'none', bottom: 'none', left: 'none', right: 'none' },
+      });
+    } else {
+      warnings.push('no-drawer-bottom');
+    }
+
     hardware.push({
       id: uid(),
-      name: `Soft-Close Undermount Slides ${drawerDepth}mm (${prefix})`,
+      name: `Drawer Pull Handle (${prefix})`,
+      unit: 'pcs',
+      qty: spec.drawers,
+      unitPrice: 6.0,
+      category: 'handles',
+    });
+    hardware.push({
+      id: uid(),
+      name: `Soft-Close Undermount Slides ${slideLength}mm (${prefix})`,
       unit: 'pair',
       qty: spec.drawers,
       unitPrice: 28,
@@ -224,8 +280,8 @@ export function generateCabinetModule(
     });
   }
 
-  if (spec.doors > 0 && spec.type !== 'drawer-unit') {
-    const doorW = Math.max(150, Math.floor((W - 4 * spec.doors) / spec.doors));
+  if (doors > 0) {
+    const doorW = Math.max(150, Math.floor((W - 4 * doors) / doors));
     const doorH = H - 4;
     parts.push({
       id: uid(),
@@ -233,7 +289,7 @@ export function generateCabinetModule(
       materialId: facadeMat.id,
       width: doorH,
       height: doorW,
-      qty: spec.doors,
+      qty: doors,
       allowRotate: !facadeMat.hasGrain,
       edges: { top: 'pvc20', bottom: 'pvc20', left: 'pvc20', right: 'pvc20' },
     });
@@ -244,7 +300,7 @@ export function generateCabinetModule(
         id: uid(),
         name: `Soft-Close Concealed Hinge (${prefix})`,
         unit: 'pcs',
-        qty: spec.doors * hingesPerDoor,
+        qty: doors * hingesPerDoor,
         unitPrice: 5.5,
         category: 'hinges',
       },
@@ -252,7 +308,7 @@ export function generateCabinetModule(
         id: uid(),
         name: `Cabinet Pull Handle (${prefix})`,
         unit: 'pcs',
-        qty: spec.doors,
+        qty: doors,
         unitPrice: 6.0,
         category: 'handles',
       }
@@ -283,5 +339,5 @@ export function generateCabinetModule(
     });
   }
 
-  return { parts, hardware };
+  return { parts, hardware, errors: [], warnings };
 }

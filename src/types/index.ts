@@ -48,7 +48,11 @@ export interface HardwareItem {
 
 export type PackingStrategy = 'auto' | 'maxrects-bssf' | 'maxrects-baf' | 'guillotine';
 
+/** saw: форматная пила, только сквозные резы; nesting: фрезерный станок с ЧПУ. */
+export type CuttingMachine = 'saw' | 'nesting';
+
 export interface CuttingSettings {
+  machine: CuttingMachine;
   kerf: number;
   trim: number;
   strategy: PackingStrategy;
@@ -135,7 +139,8 @@ export interface PlacedPart {
   origWidth: number;
   origHeight: number;
   rotated: boolean;
-  edges: PartEdges;
+  edges: PartEdges; // как деталь лежит на листе (с учётом поворота)
+  origEdges: PartEdges; // относительно origWidth × origHeight
   colorIndex: number;
 }
 
@@ -188,11 +193,17 @@ export interface MaterialPackingResult {
   savedMoney: number;
 }
 
+export interface UnplacedPart {
+  part: PartItem;
+  reason: 'oversize' | 'no-material';
+}
+
 export interface PackingSummary {
   byMaterial: MaterialPackingResult[];
   totalSheets: number;
   totalPartsPlaced: number;
-  totalUnplaced: number;
+  totalUnplaced: number; // штук, не строк
+  unplaced: UnplacedPart[];
   avgUtilizationPercent: number;
   totalCutLengthM: number;
   totalSavedSheets: number;

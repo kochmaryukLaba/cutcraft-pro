@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CUTTING, PRESET_PROJECTS } from '../data/presets';
+import {
+  CuttingSettings,
+  MaterialSheet,
+  PackingStrategy,
+  PartEdges,
+  PartItem,
+  PlacedPart,
+  SheetLayout,
+} from '../types';
+import { runPacking } from './packer';
+
+const NO_EDGES: PartEdges = { top: 'none', bottom: 'none', left: 'none', right: 'none' };
+const EPS = 1e-6;
+
+const material: MaterialSheet = {
+  id: 'm',
+  name: 'Test board',
+  code: 'T-16',
+  thickness: 16,
+  width: 2800,
+  height: 2070,
+  pricePerSheet: 78,
+  hasGrain: false,
+  color: '#ffffff',
+  edgeColor: '#ffffff',
+};
+
+const part = (patch: Partial<PartItem> = {}): PartItem => ({
+  id: 'p',
+  name: 'Part',
+  materialId: 'm',
+  width: 600,
+  height: 400,
+  qty: 1,
+  allowRotate: true,
+  edges: NO_EDGES,
+  ...patch,
+});
+
+const cutting = (patch: Partial<CuttingSettings> = {}): CuttingSettings => ({
+  ...DEFAULT_CUTTING,
+  ...patch,
+});
+
+function seededRandom(seed: number): () => number {
+  let state = seed;
+  return () => (state = (state * 16807) % 2147483647) / 2147483647;
+}
+
+function randomParts(rnd: () => number): PartItem[] {
+  return Array.from({ length: 8 }, (_, i) =>
+    part({
+      id: `p${i}`,
+      width: 100 + Math.floor(rnd() * 90) * 10,
+      height: 80 + Math.floor(rnd() * 60) * 10,
+      qty: 1 + Math.floor(rnd() * 4),
+    })
+  );
+}
+
+/** Число деталей за опиловкой и пар деталей с зазором меньше пропила. */
+function countViolations(sheet: SheetLayout, kerf: number): number {
+  let bad = 0;
+  const ps = sheet.parts;
+  for (const p of ps) {
+    if (
+      p.x < sheet.trim - EPS ||
+      p.y < sheet.trim - EPS ||
+      p.x + p.width > sheet.width - sheet.trim + EPS ||
+      p.y + p.height > sheet.height - sheet.trim + EPS
+    ) {
+      bad++;
+    }
+  }
+  for (let i = 0; i < ps.length; i++) {
+    for (let j = i + 1; j < ps.length; j++) {
+      const a = ps[i];
+      const b = ps[j];
+      const dx = Math.max(a.x - b.x - b.width, b.x - a.x - a.width);
+      const dy = Math.max(a.y - b.y - b.height, b.y - a.y - a.height);
+      if (Math.max(dx, dy) < kerf - EPS) bad++;
+    }
+  }
+  return bad;
+}
+
+/** Раскладку можно распилить только сквозными резами. */
+function isGuillotine(parts: PlacedPart[]): boolean {
+  if (parts.length <= 1) return true;
+  for (const [pos, size] of [['x', 'width'], ['y', 'height']] as const) {
+    const sorted = [...parts].sort((a, b) => a[pos] - b[pos]);
+    let end = sorted[0][pos] + sorted[0][size];
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i][pos] >= end - EPS) {
+        return isGuillotine(sorted.slice(0, i)) && isGuillotine(sorted.slice(i));
+      }
+      end = Math.max(end, sorted[i][pos] + sorted[i][size]);
+    }
+  }
+  return false;
+}
+
+const STRATEGIES: PackingStrategy[] = ['auto', 'maxrects-bssf', 'maxrects-baf', 'guillotine'];
+
+describe('kerf and sheet bounds', () => {
+  for (const machine of ['saw', 'nesting'] as const) {
+    it.each(STRATEGIES)(`${machine} / %s keeps the kerf on 300 random orders`, (strategy) => {
+      const rnd = seededRandom(1);
+      let bad = 0;
+      let misplaced = 0;
+      for (let n = 0; n < 300; n++) {
+        const parts = randomParts(rnd);
+        const res = runPacking([material], parts, cutting({ strategy, machine }));
+        const sheets = res.byMaterial[0].sheets;
+        bad += sheets.reduce((s, sh) => s + countViolations(sh, 4), 0);
+        const expected = parts.reduce((s, p) => s + p.qty, 0);
+        if (sheets.reduce((s, sh) => s + sh.parts.length, 0) !== expected) misplaced++;
+      }
+      expect(bad).toBe(0);
+      expect(misplaced).toBe(0);
+    });
+  }
+
+  it('keeps offcuts inside the sheet and a kerf away from parts', () => {
+    const rnd = seededRandom(7);
+    let bad = 0;
+    for (let n = 0; n < 200; n++) {
+      const res = runPacking([material], randomParts(rnd), cutting({ machine: 'nesting' }));
+      for (const sh of res.byMaterial[0].sheets) {
+        const asParts = sh.remnants.map((r) => ({ ...sh.parts[0], ...r }));
+        bad += countViolations({ ...sh, parts: [...sh.parts, ...asParts] }, 4);
+      }
+    }
+    expect(bad).toBe(0);
+  });
+});
+
+describe('machine type', () => {
+  it('panel saw gets only guillotine layouts, whatever strategy is stored', () => {
+    const rnd = seededRandom(3);
+    let bad = 0;
+    for (let n = 0; n < 300; n++) {
+      const strategy = STRATEGIES[n % STRATEGIES.length];
+      const res = runPacking([material], randomParts(rnd), cutting({ machine: 'saw', strategy }));
+      bad += res.byMaterial[0].sheets.filter((s) => !isGuillotine(s.parts)).length;
+    }
+    expect(bad).toBe(0);
+  });
+
+  it('demo projects are sawable by default without extra sheets', () => {
+    const totals = PRESET_PROJECTS.map((p) => {
+      const res = runPacking(p.materials, p.parts, p.cutting);
+      for (const m of res.byMaterial) {
+        for (const sh of m.sheets) {
+          expect(isGuillotine(sh.parts)).toBe(true);
+          expect(countViolations(sh, p.cutting.kerf)).toBe(0);
+        }
+      }
+      return res.totalSheets;
+    });
+    expect(totals).toEqual([7, 5, 5]);
+  });
+
+  it('treats projects saved before the setting existed as panel saw', () => {
+    const { machine: _machine, ...legacy } = cutting({ strategy: 'maxrects-baf' });
+    const res = runPacking([material], [part({ qty: 9 })], legacy as CuttingSettings);
+    expect(res.byMaterial[0].strategyUsed).toContain('Guillotine');
+  });
+});
+
+describe('rotation', () => {
+  const tall = part({ width: 500, height: 2500, allowRotate: false });
+
+  it('respects the rotation lock on boards without grain', () => {
+    const res = runPacking([material], [tall], cutting());
+    expect(res.totalPartsPlaced).toBe(0);
+    expect(res.totalUnplaced).toBe(1);
+  });
+
+  it('ignores the lock only when grain is switched off for a grained board', () => {
+    const grained = { ...material, hasGrain: true };
+    expect(runPacking([grained], [tall], cutting({ respectGrain: true })).totalUnplaced).toBe(1);
+    expect(runPacking([grained], [tall], cutting({ respectGrain: false })).totalUnplaced).toBe(0);
+  });
+
+  it('keeps original edges next to original size for rotated parts', () => {
+    const edges: PartEdges = { top: 'pvc20', bottom: 'none', left: 'pvc04', right: 'none' };
+    const res = runPacking([material], [part({ width: 500, height: 2500, edges })], cutting());
+    const placed = res.byMaterial[0].sheets[0].parts[0];
+    expect(placed.rotated).toBe(true);
+    expect(placed.origEdges).toEqual(edges);
+    expect(placed.edges).toEqual({ top: 'pvc04', right: 'pvc20', bottom: 'none', left: 'none' });
+  });
+});
+
+describe('unplaced parts', () => {
+  it('counts pieces and reports the reason', () => {
+    const res = runPacking(
+      [material],
+      [part({ id: 'big', width: 3500, height: 900, qty: 5 }), part({ id: 'lost', materialId: 'gone', qty: 3 })],
+      cutting()
+    );
+    expect(res.totalUnplaced).toBe(8);
+    expect(res.unplaced.map((u) => [u.part.id, u.reason])).toEqual([
+      ['big', 'oversize'],
+      ['lost', 'no-material'],
+    ]);
+  });
+});

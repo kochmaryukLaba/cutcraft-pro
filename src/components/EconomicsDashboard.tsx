@@ -20,6 +20,7 @@ import {
 } from '../types';
 import { formatMoney, formatNum } from '../utils/format';
 import { TAX_LABELS, t } from '../utils/i18n';
+import { UnplacedAlert } from './UnplacedAlert';
 
 interface EconomicsDashboardProps {
   settings: EconomicsSettings;
@@ -125,6 +126,7 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <UnplacedAlert packing={packing} lang={lang} showPriceNote />
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">

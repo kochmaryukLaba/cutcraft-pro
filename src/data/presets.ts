@@ -1,6 +1,7 @@
 import { CuttingSettings, EconomicsSettings, ProjectData } from '../types';
 
 export const DEFAULT_CUTTING: CuttingSettings = {
+  machine: 'saw',
   kerf: 4,
   trim: 10,
   strategy: 'auto',
@@ -81,7 +82,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
         height: 560,
         qty: 10,
         allowRotate: false,
-        edges: { top: 'pvc04', bottom: 'pvc04', left: 'pvc20', right: 'none' },
+        edges: { top: 'pvc20', bottom: 'none', left: 'pvc04', right: 'pvc04' },
       },
       {
         id: 'p2',
@@ -131,7 +132,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
         height: 300,
         qty: 8,
         allowRotate: false,
-        edges: { top: 'pvc04', bottom: 'pvc04', left: 'pvc20', right: 'none' },
+        edges: { top: 'pvc20', bottom: 'none', left: 'pvc04', right: 'pvc04' },
       },
       {
         id: 'p7',
@@ -161,7 +162,7 @@ export const PRESET_PROJECTS: ProjectData[] = [
         height: 580,
         qty: 2,
         allowRotate: false,
-        edges: { top: 'pvc04', bottom: 'pvc04', left: 'pvc20', right: 'none' },
+        edges: { top: 'pvc20', bottom: 'none', left: 'pvc04', right: 'pvc04' },
       },
       {
         id: 'p10',
