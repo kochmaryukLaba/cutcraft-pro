@@ -621,6 +621,7 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                     sheet={sh}
                     material={m.material}
                     printMode
+                    showCuts={resolveMachine(project.cutting) === 'saw'}
                     remnantLabel={t(lang, 'remnantLabel')}
                     unit={unit}
                   />

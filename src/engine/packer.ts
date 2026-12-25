@@ -1,4 +1,5 @@
 import {
+  CutLine,
   CuttingMachine,
   CuttingSettings,
   EdgeThicknessMode,
@@ -518,6 +519,76 @@ function calculateSheetCutLengthM(
   return totalMm / 1000;
 }
 
+/**
+ * Извлекает последовательность сквозных гильотинных резов (для форматного станка)
+ * из готовой раскладки деталей на листе. Все линии гарантированно не пересекают детали.
+ */
+export function extractGuillotineCutLines(
+  parts: PlacedPart[],
+  sheetWidth: number,
+  sheetHeight: number,
+  trim: number,
+  kerf: number
+): CutLine[] {
+  if (parts.length === 0) return [];
+  const lines: CutLine[] = [];
+  const EPS = 0.25;
+
+  const split = (subset: PlacedPart[], bx0: number, by0: number, bx1: number, by1: number) => {
+    if (subset.length === 0) return;
+
+    if (subset.length === 1) {
+      const p = subset[0];
+      let curX1 = bx1;
+      if (p.x + p.width < bx1 - 1) {
+        const cx = Math.min(bx1, p.x + p.width + kerf / 2);
+        lines.push({ order: lines.length + 1, orientation: 'V', x1: cx, y1: by0, x2: cx, y2: by1 });
+        curX1 = cx;
+      }
+      if (p.y + p.height < by1 - 1) {
+        const cy = Math.min(by1, p.y + p.height + kerf / 2);
+        lines.push({ order: lines.length + 1, orientation: 'H', x1: bx0, y1: cy, x2: curX1, y2: cy });
+      }
+      return;
+    }
+
+    // Кандидаты на вертикальный сквозной рез (по правым краям деталей)
+    const vCandidates = Array.from(new Set(subset.map((p) => p.x + p.width))).sort((a, b) => a - b);
+    for (const cx of vCandidates) {
+      if (cx <= bx0 + EPS || cx >= bx1 - EPS) continue;
+      if (subset.some((p) => p.x < cx - EPS && p.x + p.width > cx + EPS)) continue;
+      const left = subset.filter((p) => p.x + p.width <= cx + EPS);
+      const right = subset.filter((p) => p.x >= cx - EPS);
+      if (left.length > 0 && right.length > 0) {
+        const cutX = Math.min(bx1, cx + kerf / 2);
+        lines.push({ order: lines.length + 1, orientation: 'V', x1: cutX, y1: by0, x2: cutX, y2: by1 });
+        split(left, bx0, by0, cutX, by1);
+        split(right, cutX, by0, bx1, by1);
+        return;
+      }
+    }
+
+    // Кандидаты на горизонтальный сквозной рез (по нижним краям деталей)
+    const hCandidates = Array.from(new Set(subset.map((p) => p.y + p.height))).sort((a, b) => a - b);
+    for (const cy of hCandidates) {
+      if (cy <= by0 + EPS || cy >= by1 - EPS) continue;
+      if (subset.some((p) => p.y < cy - EPS && p.y + p.height > cy + EPS)) continue;
+      const top = subset.filter((p) => p.y + p.height <= cy + EPS);
+      const bottom = subset.filter((p) => p.y >= cy - EPS);
+      if (top.length > 0 && bottom.length > 0) {
+        const cutY = Math.min(by1, cy + kerf / 2);
+        lines.push({ order: lines.length + 1, orientation: 'H', x1: bx0, y1: cutY, x2: bx1, y2: cutY });
+        split(top, bx0, by0, bx1, cutY);
+        split(bottom, bx0, cutY, bx1, by1);
+        return;
+      }
+    }
+  };
+
+  split(parts, trim, trim, sheetWidth - trim, sheetHeight - trim);
+  return lines;
+}
+
 const SORT_VARIANTS: Array<{ label: string; compare: (a: ExpandedPart, b: ExpandedPart) => number }> = [
   { label: 'Area', compare: (a, b) => b.w * b.h - a.w * a.h || Math.max(b.w, b.h) - Math.max(a.w, a.h) },
   { label: 'MaxSide', compare: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h },
@@ -665,6 +736,12 @@ function packMaterial(
         settings.kerf
       );
 
+      const placedStock = first.placed.map((p, pIdx) => ({ ...p, labelIndex: pIdx + 1 }));
+      const stockCutLines =
+        machine === 'saw'
+          ? extractGuillotineCutLines(placedStock, rem.width, rem.height, 0, settings.kerf)
+          : undefined;
+
       stockSheets.push({
         sheetIndex: stockSheets.length,
         materialId: material.id,
@@ -674,8 +751,9 @@ function packMaterial(
         isFromStock: true,
         stockRemnantId: rem.id,
         stockValueUsd: rem.estimatedValueUsd,
-        parts: first.placed.map((p, pIdx) => ({ ...p, labelIndex: pIdx + 1 })),
+        parts: placedStock,
         remnants: subRemnants,
+        cutLines: stockCutLines,
         usedAreaM2,
         remnantAreaM2,
         wasteAreaM2,
@@ -811,6 +889,17 @@ function packMaterial(
       settings.kerf
     );
 
+    const cutLines =
+      machine === 'saw'
+        ? extractGuillotineCutLines(
+            shiftedParts,
+            material.width,
+            material.height,
+            settings.trim,
+            settings.kerf
+          )
+        : undefined;
+
     return {
       sheetIndex: stockSheets.length + idx,
       materialId: material.id,
@@ -819,6 +908,7 @@ function packMaterial(
       trim: settings.trim,
       parts: shiftedParts,
       remnants,
+      cutLines,
       usedAreaM2,
       remnantAreaM2,
       wasteAreaM2,

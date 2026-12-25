@@ -347,6 +347,20 @@ const EN = {
   deductStockBtn: 'Deduct used offcuts',
   deductedStockMsg: 'Deducted from offcut warehouse',
   exportDxf: 'Export DXF',
+  fromCatalog: 'From Catalog',
+  catalogSelectHint: '+ From Panel Catalog...',
+  selectedCount: '{n} selected',
+  bulkMaterial: 'Set material...',
+  bulkEdges: 'Apply edges...',
+  bulkEdgeAll04: 'All 0.4 mm',
+  bulkEdgeAll20: 'All 2.0 mm',
+  bulkEdgeFront20: 'Front 2.0 mm',
+  bulkEdgeClear: 'Clear edges',
+  bulkRotateOn: 'Allow 90°',
+  bulkRotateOff: 'Lock 0°',
+  bulkDuplicate: 'Duplicate',
+  bulkDelete: 'Delete',
+  cutLines: 'Cut Lines',
 };
 
 const DE: typeof EN = {
@@ -611,6 +625,20 @@ const DE: typeof EN = {
   deductStockBtn: 'Genutzte Reste ausbuchen',
   deductedStockMsg: 'Aus Restplattenlager ausgebucht',
   exportDxf: 'DXF Export',
+  fromCatalog: 'Aus Katalog',
+  catalogSelectHint: '+ Aus Plattenkatalog...',
+  selectedCount: '{n} ausgewählt',
+  bulkMaterial: 'Material setzen...',
+  bulkEdges: 'Kanten anwenden...',
+  bulkEdgeAll04: 'Alle 0,4 mm',
+  bulkEdgeAll20: 'Alle 2,0 mm',
+  bulkEdgeFront20: 'Front 2,0 mm',
+  bulkEdgeClear: 'Kanten löschen',
+  bulkRotateOn: '90° erlauben',
+  bulkRotateOff: '0° sperren',
+  bulkDuplicate: 'Duplizieren',
+  bulkDelete: 'Löschen',
+  cutLines: 'Schnittlinien',
 };
 
 const ES: typeof EN = {
@@ -875,6 +903,20 @@ const ES: typeof EN = {
   deductStockBtn: 'Descontar retales usados',
   deductedStockMsg: 'Descontado del almacén de retales',
   exportDxf: 'Exportar DXF',
+  fromCatalog: 'Del catálogo',
+  catalogSelectHint: '+ Del catálogo de tableros...',
+  selectedCount: '{n} seleccionados',
+  bulkMaterial: 'Cambiar material...',
+  bulkEdges: 'Aplicar cantos...',
+  bulkEdgeAll04: 'Todos 0.4 mm',
+  bulkEdgeAll20: 'Todos 2.0 mm',
+  bulkEdgeFront20: 'Frontal 2.0 mm',
+  bulkEdgeClear: 'Sin cantos',
+  bulkRotateOn: 'Permitir 90°',
+  bulkRotateOff: 'Fijar 0°',
+  bulkDuplicate: 'Duplicar',
+  bulkDelete: 'Eliminar',
+  cutLines: 'Líneas de corte',
 };
 
 const FR: typeof EN = {
@@ -1139,6 +1181,20 @@ const FR: typeof EN = {
   deductStockBtn: 'Déduire les chutes utilisées',
   deductedStockMsg: 'Déduit du stock de chutes',
   exportDxf: 'Exporter DXF',
+  fromCatalog: 'Du catalogue',
+  catalogSelectHint: '+ Du catalogue panneaux...',
+  selectedCount: '{n} sélectionnés',
+  bulkMaterial: 'Changer matériau...',
+  bulkEdges: 'Appliquer chants...',
+  bulkEdgeAll04: 'Tous 0,4 mm',
+  bulkEdgeAll20: 'Tous 2,0 mm',
+  bulkEdgeFront20: 'Façade 2,0 mm',
+  bulkEdgeClear: 'Sans chants',
+  bulkRotateOn: 'Autoriser 90°',
+  bulkRotateOff: 'Verrouiller 0°',
+  bulkDuplicate: 'Dupliquer',
+  bulkDelete: 'Supprimer',
+  cutLines: 'Traits de scie',
 };
 
 const DICTS: Record<LanguageCode, typeof EN> = { en: EN, de: DE, es: ES, fr: FR };

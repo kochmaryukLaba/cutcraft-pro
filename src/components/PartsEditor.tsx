@@ -23,6 +23,7 @@ import {
 } from '../types';
 import { ExchangeRates, formatMoney } from '../utils/format';
 import { mmToUnit, UnitSystem, unitSuffix, unitToMm } from '../utils/units';
+import { PANEL_CATALOG } from '../data/panelCatalog';
 import { HARDWARE_CAT_LABELS, t } from '../utils/i18n';
 import { NumberInput } from './NumberInput';
 
@@ -67,6 +68,85 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   const uLabel = unitSuffix(unit);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMatId, setFilterMatId] = useState<string>('all');
+  const [selectedPartIds, setSelectedPartIds] = useState<Set<string>>(() => new Set());
+
+  const addFromCatalog = (catalogIdx: number) => {
+    const preset = PANEL_CATALOG[catalogIdx];
+    if (!preset) return;
+    onMaterialsChange([
+      ...materials,
+      {
+        id: `mat-${Date.now()}`,
+        name: preset.name,
+        code: preset.code,
+        thickness: preset.thickness,
+        width: preset.width,
+        height: preset.height,
+        pricePerSheet: preset.pricePerSheet,
+        hasGrain: preset.hasGrain,
+        color: preset.color,
+        edgeColor: preset.edgeColor,
+      },
+    ]);
+  };
+
+  const togglePartSelected = (id: string) => {
+    setSelectedPartIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const applyBulkMaterial = (materialId: string) => {
+    if (!materialId || selectedPartIds.size === 0) return;
+    onPartsChange(parts.map((p) => (selectedPartIds.has(p.id) ? { ...p, materialId } : p)));
+  };
+
+  const applyBulkEdges = (preset: 'all04' | 'all20' | 'front20' | 'clear') => {
+    if (selectedPartIds.size === 0) return;
+    const edgeMap: Record<typeof preset, PartEdges> = {
+      all04: { top: 'pvc04', bottom: 'pvc04', left: 'pvc04', right: 'pvc04' },
+      all20: { top: 'pvc20', bottom: 'pvc20', left: 'pvc20', right: 'pvc20' },
+      front20: { top: 'pvc20', bottom: 'none', left: 'none', right: 'none' },
+      clear: { top: 'none', bottom: 'none', left: 'none', right: 'none' },
+    };
+    const nextEdges = edgeMap[preset];
+    onPartsChange(
+      parts.map((p) => (selectedPartIds.has(p.id) ? { ...p, edges: { ...nextEdges } } : p))
+    );
+  };
+
+  const applyBulkRotate = (allowRotate: boolean) => {
+    if (selectedPartIds.size === 0) return;
+    onPartsChange(parts.map((p) => (selectedPartIds.has(p.id) ? { ...p, allowRotate } : p)));
+  };
+
+  const duplicateSelectedParts = () => {
+    if (selectedPartIds.size === 0) return;
+    const now = Date.now();
+    const copies = parts
+      .filter((p) => selectedPartIds.has(p.id))
+      .map((p, idx) => ({
+        ...p,
+        id: `p-${now}-${idx}`,
+        name: `${p.name} (copy)`,
+        edges: { ...p.edges },
+      }));
+    onPartsChange([...parts, ...copies]);
+  };
+
+  const deleteSelectedParts = () => {
+    if (selectedPartIds.size === 0) return;
+    const count = selectedPartIds.size;
+    const prev = parts;
+    onPartsChange(parts.filter((p) => !selectedPartIds.has(p.id)));
+    setSelectedPartIds(new Set());
+    onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${count} ${t(lang, 'parts')}`, () =>
+      onPartsChange(prev)
+    );
+  };
 
   const updateMaterial = (id: string, patch: Partial<MaterialSheet>) => {
     onMaterialsChange(materials.map((m) => (m.id === id ? { ...m, ...patch } : m)));
@@ -211,9 +291,27 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
             {t(lang, 'sheetMaterials')}
             <span className="nav-tab-badge">{materials.length}</span>
           </h2>
-          <button className="btn btn-sm" onClick={addMaterial}>
-            <Plus size={14} /> {t(lang, 'addMaterial')}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <select
+              className="select"
+              style={{ width: 220, height: 32, fontSize: 12 }}
+              value=""
+              aria-label={t(lang, 'fromCatalog')}
+              onChange={(e) => {
+                if (e.target.value !== '') addFromCatalog(Number(e.target.value));
+              }}
+            >
+              <option value="">{t(lang, 'catalogSelectHint')}</option>
+              {PANEL_CATALOG.map((preset, idx) => (
+                <option key={preset.code} value={idx}>
+                  [{preset.region}] {preset.name}
+                </option>
+              ))}
+            </select>
+            <button className="btn btn-sm" onClick={addMaterial}>
+              <Plus size={14} /> {t(lang, 'addMaterial')}
+            </button>
+          </div>
         </div>
         <div className="table-wrap">
           <table className="data-table">
@@ -404,10 +502,99 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
           </div>
         </div>
 
+        {(() => {
+          const activeSelected = filteredParts.filter((p) => selectedPartIds.has(p.id));
+          if (selectedPartIds.size === 0) return null;
+          return (
+            <div
+              style={{
+                padding: '8px 18px',
+                background: 'var(--accent-soft)',
+                borderBottom: '1px solid var(--border)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span className="badge-tag badge-amber mono" style={{ fontWeight: 700 }}>
+                {t(lang, 'selectedCount').replace('{n}', String(selectedPartIds.size))}
+                {activeSelected.length !== selectedPartIds.size ? ` (${activeSelected.length})` : ''}
+              </span>
+              <select
+                className="select"
+                style={{ width: 175, height: 30, fontSize: 12 }}
+                value=""
+                aria-label={t(lang, 'bulkMaterial')}
+                onChange={(e) => {
+                  if (e.target.value) applyBulkMaterial(e.target.value);
+                }}
+              >
+                <option value="">{t(lang, 'bulkMaterial')}</option>
+                {materials.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="select"
+                style={{ width: 150, height: 30, fontSize: 12 }}
+                value=""
+                aria-label={t(lang, 'bulkEdges')}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    applyBulkEdges(e.target.value as 'all04' | 'all20' | 'front20' | 'clear');
+                  }
+                }}
+              >
+                <option value="">{t(lang, 'bulkEdges')}</option>
+                <option value="front20">{t(lang, 'bulkEdgeFront20')}</option>
+                <option value="all04">{t(lang, 'bulkEdgeAll04')}</option>
+                <option value="all20">{t(lang, 'bulkEdgeAll20')}</option>
+                <option value="clear">{t(lang, 'bulkEdgeClear')}</option>
+              </select>
+              <button className="btn btn-sm" onClick={() => applyBulkRotate(true)}>
+                <RotateCw size={12} /> {t(lang, 'bulkRotateOn')}
+              </button>
+              <button className="btn btn-sm" onClick={() => applyBulkRotate(false)}>
+                {t(lang, 'bulkRotateOff')}
+              </button>
+              <button className="btn btn-sm" onClick={duplicateSelectedParts}>
+                <Copy size={12} /> {t(lang, 'bulkDuplicate')}
+              </button>
+              <button
+                className="btn btn-sm"
+                style={{ color: 'var(--rose-text)', borderColor: 'rgba(244,63,94,0.35)' }}
+                onClick={deleteSelectedParts}
+              >
+                <Trash2 size={12} /> {t(lang, 'bulkDelete')}
+              </button>
+            </div>
+          );
+        })()}
+
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
+                <th style={{ width: 32, textAlign: 'center' }}>
+                  <input
+                    type="checkbox"
+                    aria-label="Select all visible parts"
+                    checked={
+                      filteredParts.length > 0 &&
+                      filteredParts.every((p) => selectedPartIds.has(p.id))
+                    }
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedPartIds(new Set(filteredParts.map((p) => p.id)));
+                      } else {
+                        setSelectedPartIds(new Set());
+                      }
+                    }}
+                  />
+                </th>
                 <th>{t(lang, 'colPart')}</th>
                 <th style={{ width: 230 }}>{t(lang, 'colMaterial')}</th>
                 <th style={{ width: 92 }}>{t(lang, 'colLength').replace('mm', uLabel)}</th>
@@ -420,7 +607,18 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
             </thead>
             <tbody>
               {filteredParts.map((p) => (
-                <tr key={p.id}>
+                <tr
+                  key={p.id}
+                  style={{ background: selectedPartIds.has(p.id) ? 'var(--accent-soft)' : undefined }}
+                >
+                  <td style={{ textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${p.name}`}
+                      checked={selectedPartIds.has(p.id)}
+                      onChange={() => togglePartSelected(p.id)}
+                    />
+                  </td>
                   <td>
                     <input
                       className="cell-input"

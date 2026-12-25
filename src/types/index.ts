@@ -160,6 +160,15 @@ export interface RemnantRect {
   areaM2: number;
 }
 
+export interface CutLine {
+  order: number;
+  orientation: 'V' | 'H';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export interface SheetLayout {
   sheetIndex: number;
   materialId: string;
@@ -171,6 +180,7 @@ export interface SheetLayout {
   stockValueUsd?: number;
   parts: PlacedPart[];
   remnants: RemnantRect[];
+  cutLines?: CutLine[];
   usedAreaM2: number;
   remnantAreaM2: number;
   wasteAreaM2: number;

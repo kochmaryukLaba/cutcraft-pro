@@ -10,6 +10,7 @@ interface SheetSvgProps {
   showRemnants?: boolean;
   showEdges?: boolean;
   showGrid?: boolean;
+  showCuts?: boolean;
   printMode?: boolean;
   remnantLabel?: string;
   unit?: UnitSystem;
@@ -23,6 +24,7 @@ export const SheetSvg: React.FC<SheetSvgProps> = ({
   showRemnants = true,
   showEdges = true,
   showGrid = false,
+  showCuts = false,
   printMode = false,
   remnantLabel = 'OFFCUT',
   unit = 'mm',
@@ -455,6 +457,55 @@ export const SheetSvg: React.FC<SheetSvgProps> = ({
             </g>
           );
         })}
+
+        {/* Сквозные линии реза (форматный станок) */}
+        {showCuts && sheet.cutLines && sheet.cutLines.length > 0 && (
+          <g style={{ pointerEvents: 'none' }}>
+            {sheet.cutLines.map((c) => {
+              const len = Math.hypot(c.x2 - c.x1, c.y2 - c.y1);
+              const bx = c.orientation === 'V' ? c.x1 : c.x1 + Math.min(len * 0.25, 110);
+              const by = c.orientation === 'V' ? c.y1 + Math.min(len * 0.25, 110) : c.y1;
+              return (
+                <g key={`cut-${c.order}`}>
+                  <line
+                    x1={c.x1}
+                    y1={c.y1}
+                    x2={c.x2}
+                    y2={c.y2}
+                    stroke={printMode ? '#e11d48' : '#fb7185'}
+                    strokeWidth={printMode ? 3.5 : 4}
+                    strokeDasharray="18 10"
+                    strokeOpacity={0.92}
+                  />
+                  {len >= 120 && (
+                    <g>
+                      <circle
+                        cx={bx}
+                        cy={by}
+                        r={18}
+                        fill="#e11d48"
+                        stroke={printMode ? '#ffffff' : '#09090b'}
+                        strokeWidth={3}
+                      />
+                      <text
+                        x={bx}
+                        y={by + 1}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill="#ffffff"
+                        fontSize={20}
+                        fontFamily="JetBrains Mono, monospace"
+                        fontWeight={800}
+                      >
+                        {c.order}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        )}
       </g>
     </svg>
   );

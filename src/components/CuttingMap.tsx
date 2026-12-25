@@ -68,6 +68,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
   const [showRemnants, setShowRemnants] = useState<boolean>(true);
   const [showEdges, setShowEdges] = useState<boolean>(true);
   const [showGrid, setShowGrid] = useState<boolean>(false);
+  const [showCuts, setShowCuts] = useState<boolean>(true);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const didDragRef = useRef<boolean>(false);
@@ -664,6 +665,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                       showRemnants={showRemnants}
                       showEdges={showEdges}
                       showGrid={showGrid}
+                      showCuts={showCuts && isSaw}
                       remnantLabel={t(lang, 'remnantLabel')}
                       unit={unit}
                     />
@@ -719,6 +721,14 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                     >
                       <Grid3X3 size={13} /> {t(lang, 'grid')}
                     </button>
+                    {isSaw && (
+                      <button
+                        className={`cad-hud-btn ${showCuts ? 'active' : ''}`}
+                        onClick={() => setShowCuts((v) => !v)}
+                      >
+                        <Scissors size={13} /> {t(lang, 'cutLines')}
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (

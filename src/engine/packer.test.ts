@@ -263,4 +263,39 @@ describe('warehouse stock offcuts first (5.4)', () => {
     expect(res.byMaterial[0].sheets[0].isFromStock).toBe(true);
     expect(res.byMaterial[0].sheets[0].parts).toHaveLength(2);
   });
+
+  it('generates non-intersecting numbered guillotine cut lines in saw mode', () => {
+    const project = PRESET_PROJECTS[0];
+    const res = runPacking(project.materials, project.parts, {
+      ...project.cutting,
+      machine: 'saw',
+      strategy: 'auto',
+    });
+    for (const matRes of res.byMaterial) {
+      for (const sh of matRes.sheets) {
+        expect(sh.cutLines).toBeDefined();
+        const cuts = sh.cutLines ?? [];
+        if (sh.parts.length >= 2) {
+          expect(cuts.length).toBeGreaterThan(0);
+        }
+        cuts.forEach((c, idx) => {
+          expect(c.order).toBe(idx + 1);
+          // Ни одна линия реза не должна рассекать деталь насквозь
+          for (const p of sh.parts) {
+            if (c.orientation === 'V') {
+              const overlapsY = c.y1 < p.y + p.height - 0.1 && c.y2 > p.y + 0.1;
+              if (overlapsY) {
+                expect(c.x1 <= p.x + 0.1 || c.x1 >= p.x + p.width - 0.1).toBe(true);
+              }
+            } else {
+              const overlapsX = c.x1 < p.x + p.width - 0.1 && c.x2 > p.x + 0.1;
+              if (overlapsX) {
+                expect(c.y1 <= p.y + 0.1 || c.y1 >= p.y + p.height - 0.1).toBe(true);
+              }
+            }
+          }
+        });
+      }
+    }
+  });
 });
