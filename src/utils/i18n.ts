@@ -274,6 +274,15 @@ const EN = {
   csvTitle: 'Quick Cut List Import (Excel / CSV)',
   csvSub: 'Paste rows formatted as: Part Name ; Length (mm) ; Width (mm) ; Qty',
   csvImportBtn: 'Import into Order',
+  importError: 'Could not import JSON: file is invalid or missing materials/parts.',
+  importSuccess: 'Project imported',
+  storageWarning: 'Could not save to browser storage (quota exceeded or restricted). Export a JSON backup.',
+  harvestedMsg: 'Offcut stock updated',
+  harvestEmptyMsg: 'No qualifying offcuts found in the current layout.',
+  confirmDeleteProject: 'Delete this order and all its parts?',
+  confirmDeleteMaterial: 'Delete this material? Linked parts will be moved to another sheet:',
+  deletedItem: 'Deleted',
+  undo: 'Undo',
 };
 
 const DE: typeof EN = {
@@ -465,6 +474,15 @@ const DE: typeof EN = {
   csvTitle: 'Schnellimport Stückliste (Excel / CSV)',
   csvSub: 'Zeilen einfügen: Bezeichnung ; Länge (mm) ; Breite (mm) ; Menge',
   csvImportBtn: 'In Auftrag importieren',
+  importError: 'JSON-Import fehlgeschlagen: ungültige Datei oder fehlende Materialien/Teile.',
+  importSuccess: 'Auftrag importiert',
+  storageWarning: 'Speichern im Browser fehlgeschlagen (Speicher voll oder gesperrt). Bitte JSON-Backup laden.',
+  harvestedMsg: 'Restplattenlager aktualisiert',
+  harvestEmptyMsg: 'Keine nutzbaren Reststücke im aktuellen Zuschnittplan.',
+  confirmDeleteProject: 'Diesen Auftrag mit allen Bauteilen löschen?',
+  confirmDeleteMaterial: 'Dieses Material löschen? Zugeordnete Bauteile werden verschoben:',
+  deletedItem: 'Gelöscht',
+  undo: 'Rückgängig',
 };
 
 const ES: typeof EN = {
@@ -656,6 +674,15 @@ const ES: typeof EN = {
   csvTitle: 'Importar Despiece (Excel / CSV)',
   csvSub: 'Pegue líneas con formato: Nombre ; Largo (mm) ; Ancho (mm) ; Cant.',
   csvImportBtn: 'Importar al Pedido',
+  importError: 'No se pudo importar JSON: archivo inválido o faltan materiales/piezas.',
+  importSuccess: 'Pedido importado',
+  storageWarning: 'No se pudo guardar en el navegador (cuota excedida). Exporte una copia JSON.',
+  harvestedMsg: 'Stock de retales actualizado',
+  harvestEmptyMsg: 'No hay retales aprovechables en el plano actual.',
+  confirmDeleteProject: '¿Eliminar este pedido y todo su despiece?',
+  confirmDeleteMaterial: '¿Eliminar este material? Las piezas vinculadas se moverán a otro tablero:',
+  deletedItem: 'Eliminado',
+  undo: 'Deshacer',
 };
 
 const FR: typeof EN = {
@@ -847,6 +874,15 @@ const FR: typeof EN = {
   csvTitle: 'Import Rapide Débit (Excel / CSV)',
   csvSub: 'Collez des lignes : Désignation ; Longueur (mm) ; Largeur (mm) ; Qté',
   csvImportBtn: 'Importer dans la Commande',
+  importError: 'Import JSON impossible : fichier invalide ou matériaux/pièces manquants.',
+  importSuccess: 'Commande importée',
+  storageWarning: 'Impossible d’enregistrer dans le navigateur (quota atteint). Exportez une sauvegarde JSON.',
+  harvestedMsg: 'Stock de chutes mis à jour',
+  harvestEmptyMsg: 'Aucune chute réutilisable dans le plan actuel.',
+  confirmDeleteProject: 'Supprimer cette commande et toutes ses pièces ?',
+  confirmDeleteMaterial: 'Supprimer ce matériau ? Les pièces liées seront déplacées :',
+  deletedItem: 'Supprimé',
+  undo: 'Annuler',
 };
 
 const DICTS: Record<LanguageCode, typeof EN> = { en: EN, de: DE, es: ES, fr: FR };

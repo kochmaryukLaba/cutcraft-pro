@@ -1120,6 +1120,31 @@ table.data-table tbody tr:hover {
   cursor: pointer;
 }
 
+/* Toast Notification Bar */
+.toast-bar {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-hud);
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 440px;
+}
+
+.toast-bar.toast-error {
+  border-color: rgba(244, 63, 94, 0.45);
+  color: var(--rose-text);
+}
+
 /* Responsive */
 @media (max-width: 1140px) {
   .app-shell {

@@ -513,8 +513,9 @@ function packMaterial(
   settings: CuttingSettings,
   matLetter: string
 ): MaterialPackingResult {
-  const usableW = Math.max(100, material.width - settings.trim * 2);
-  const usableH = Math.max(100, material.height - settings.trim * 2);
+  const trim = Math.max(0, settings.trim);
+  const usableW = Math.max(0, material.width - trim * 2);
+  const usableH = Math.max(0, material.height - trim * 2);
 
   const expanded: ExpandedPart[] = [];
   const unplacedParts: PartItem[] = [];

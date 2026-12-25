@@ -25,8 +25,10 @@ import { t } from '../utils/i18n';
 import { countAutoVariants, resolveMachine } from '../engine/packer';
 import { SheetSvg } from './SheetSvg';
 import { UnplacedAlert } from './UnplacedAlert';
+import { NumberInput } from './NumberInput';
 
 interface CuttingMapProps {
+  projectId: string;
   packing: PackingSummary;
   settings: CuttingSettings;
   currency: CurrencyCode;
@@ -35,6 +37,7 @@ interface CuttingMapProps {
 }
 
 export const CuttingMap: React.FC<CuttingMapProps> = ({
+  projectId,
   packing,
   settings,
   currency,
@@ -45,7 +48,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
     packing.byMaterial[0]?.material.id ?? ''
   );
   const [sheetIdx, setSheetIdx] = useState<number>(0);
-  const [selectedPart, setSelectedPart] = useState<PlacedPart | null>(null);
+  const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragging, setDragging] = useState<boolean>(false);
@@ -53,6 +56,14 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
   const [showRemnants, setShowRemnants] = useState<boolean>(true);
   const [showEdges, setShowEdges] = useState<boolean>(true);
   const [showGrid, setShowGrid] = useState<boolean>(false);
+
+  useEffect(() => {
+    setSelectedUid(null);
+    setSheetIdx(0);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setSelectedMatId(packing.byMaterial[0]?.material.id ?? '');
+  }, [projectId]);
 
   useEffect(() => {
     const exists = packing.byMaterial.some((m) => m.material.id === selectedMatId);
@@ -66,6 +77,11 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
     packing.byMaterial.find((m) => m.material.id === selectedMatId) ?? packing.byMaterial[0];
 
   const activeSheet = activeMat?.sheets[sheetIdx] ?? activeMat?.sheets[0];
+
+  const selectedPart: PlacedPart | null =
+    selectedUid && activeSheet
+      ? (activeSheet.parts.find((p) => p.uid === selectedUid) ?? null)
+      : null;
 
   useEffect(() => {
     if (activeMat && sheetIdx >= activeMat.sheets.length) {
@@ -206,25 +222,23 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
               <div className="grid-2" style={{ gap: 10 }}>
                 <div className="form-field">
                   <label className="form-label">{t(lang, 'kerf')} (mm)</label>
-                  <input
+                  <NumberInput
                     className="input input-mono"
-                    type="number"
                     min={0}
-                    max={12}
-                    step={0.5}
+                    max={25}
                     value={settings.kerf}
-                    onChange={(e) => updateSetting('kerf', Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(v) => updateSetting('kerf', v)}
                   />
                 </div>
                 <div className="form-field">
                   <label className="form-label">{t(lang, 'trim')} (mm)</label>
-                  <input
+                  <NumberInput
                     className="input input-mono"
-                    type="number"
                     min={0}
-                    max={50}
+                    max={500}
+                    integer
                     value={settings.trim}
-                    onChange={(e) => updateSetting('trim', Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(v) => updateSetting('trim', v)}
                   />
                 </div>
               </div>
@@ -232,28 +246,24 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
               <div className="grid-2" style={{ gap: 10 }}>
                 <div className="form-field">
                   <label className="form-label">{t(lang, 'minRemX')}</label>
-                  <input
+                  <NumberInput
                     className="input input-mono"
-                    type="number"
-                    min={100}
-                    step={50}
+                    min={50}
+                    max={5000}
+                    integer
                     value={settings.minRemnantW}
-                    onChange={(e) =>
-                      updateSetting('minRemnantW', Math.max(100, Number(e.target.value) || 400))
-                    }
+                    onChange={(v) => updateSetting('minRemnantW', v)}
                   />
                 </div>
                 <div className="form-field">
                   <label className="form-label">{t(lang, 'minRemY')}</label>
-                  <input
+                  <NumberInput
                     className="input input-mono"
-                    type="number"
-                    min={100}
-                    step={50}
+                    min={50}
+                    max={5000}
+                    integer
                     value={settings.minRemnantH}
-                    onChange={(e) =>
-                      updateSetting('minRemnantH', Math.max(100, Number(e.target.value) || 600))
-                    }
+                    onChange={(v) => updateSetting('minRemnantH', v)}
                   />
                 </div>
               </div>
@@ -296,7 +306,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                       onClick={() => {
                         setSelectedMatId(m.material.id);
                         setSheetIdx(0);
-                        setSelectedPart(null);
+                        setSelectedUid(null);
                         resetView();
                       }}
                     >
@@ -356,7 +366,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                         className={`sheet-selector-item ${isCurrent ? 'active' : ''}`}
                         onClick={() => {
                           setSheetIdx(sh.sheetIndex);
-                          setSelectedPart(null);
+                          setSelectedUid(null);
                           resetView();
                         }}
                       >
@@ -490,7 +500,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                         </div>
                         <button
                           className="btn-danger-ghost"
-                          onClick={() => setSelectedPart(null)}
+                          onClick={() => setSelectedUid(null)}
                           style={{ padding: 2 }}
                         >
                           <X size={14} />
@@ -545,7 +555,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                       sheet={activeSheet}
                       material={activeMat.material}
                       selectedUid={selectedPart?.uid}
-                      onSelectPart={setSelectedPart}
+                      onSelectPart={(p) => setSelectedUid(p ? p.uid : null)}
                       showRemnants={showRemnants}
                       showEdges={showEdges}
                       showGrid={showGrid}
@@ -634,7 +644,7 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
                       return (
                         <tr
                           key={p.uid}
-                          onClick={() => setSelectedPart(isSel ? null : p)}
+                          onClick={() => setSelectedUid(isSel ? null : p.uid)}
                           style={{
                             cursor: 'pointer',
                             background: isSel ? 'var(--accent-soft)' : undefined,

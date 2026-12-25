@@ -9,6 +9,7 @@ import {
   resolveCabinetSize,
 } from '../engine/cabinetGenerator';
 import { DictKey, t } from '../utils/i18n';
+import { NumberInput } from './NumberInput';
 
 interface CabinetBuilderModalProps {
   materials: MaterialSheet[];
@@ -263,38 +264,35 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
               <div className="grid-3">
                 <div className="form-field">
                   <label className="form-label">Width W (mm)</label>
-                  <input
+                  <NumberInput
                     className="input input-mono"
-                    type="number"
                     min={250}
                     max={2600}
-                    step={10}
+                    integer
                     value={spec.width}
-                    onChange={(e) => setSpec({ ...spec, width: Number(e.target.value) || 600 })}
+                    onChange={(v) => setSpec({ ...spec, width: v })}
                   />
                 </div>
                 <div className="form-field">
                   <label className="form-label">Height H (mm)</label>
-                  <input
+                  <NumberInput
                     className="input input-mono"
-                    type="number"
                     min={250}
                     max={2600}
-                    step={10}
+                    integer
                     value={spec.height}
-                    onChange={(e) => setSpec({ ...spec, height: Number(e.target.value) || 720 })}
+                    onChange={(v) => setSpec({ ...spec, height: v })}
                   />
                 </div>
                 <div className="form-field">
                   <label className="form-label">Depth D (mm)</label>
-                  <input
+                  <NumberInput
                     className="input input-mono"
-                    type="number"
                     min={220}
                     max={1000}
-                    step={10}
+                    integer
                     value={spec.depth}
-                    onChange={(e) => setSpec({ ...spec, depth: Number(e.target.value) || 560 })}
+                    onChange={(v) => setSpec({ ...spec, depth: v })}
                   />
                 </div>
               </div>
@@ -303,27 +301,26 @@ export const CabinetBuilderModal: React.FC<CabinetBuilderModalProps> = ({
                 <div className="grid-3">
                   <div className="form-field">
                     <label className="form-label">Shelves</label>
-                    <input
+                    <NumberInput
                       className="input input-mono"
-                      type="number"
                       min={0}
                       max={10}
+                      integer
                       value={spec.shelves}
-                      onChange={(e) => setSpec({ ...spec, shelves: Math.max(0, Number(e.target.value) || 0) })}
+                      onChange={(v) => setSpec({ ...spec, shelves: v })}
                     />
                   </div>
                   <div className="form-field">
                     <label className="form-label">Drawers</label>
-                    <input
+                    <NumberInput
                       className="input input-mono"
-                      type="number"
                       min={0}
                       max={8}
+                      integer
                       value={spec.drawers}
-                      onChange={(e) => {
-                        const drawers = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                        setSpec({ ...spec, drawers, doors: drawers > 0 ? 0 : spec.doors });
-                      }}
+                      onChange={(v) =>
+                        setSpec({ ...spec, drawers: v, doors: v > 0 ? 0 : spec.doors })
+                      }
                     />
                   </div>
                   <div className="form-field">

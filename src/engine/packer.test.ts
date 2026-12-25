@@ -208,4 +208,12 @@ describe('unplaced parts', () => {
       ['lost', 'no-material'],
     ]);
   });
+
+  it('rejects parts instead of overflowing the sheet when trim leaves no usable area', () => {
+    const small: MaterialSheet = { ...material, width: 500, height: 500 };
+    const tiny = part({ id: 'tiny', width: 80, height: 80, qty: 1 });
+    const res = runPacking([small], [tiny], cutting({ trim: 300 }));
+    expect(res.totalPartsPlaced).toBe(0);
+    expect(res.totalUnplaced).toBe(1);
+  });
 });

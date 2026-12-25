@@ -21,6 +21,7 @@ import {
 import { formatMoney, formatNum } from '../utils/format';
 import { TAX_LABELS, t } from '../utils/i18n';
 import { UnplacedAlert } from './UnplacedAlert';
+import { NumberInput } from './NumberInput';
 
 interface EconomicsDashboardProps {
   settings: EconomicsSettings;
@@ -605,24 +606,21 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
               </div>
               <div className="form-field">
                 <label className="form-label">{t(lang, 'overhead')}</label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
-                  max={60}
+                  max={200}
                   value={settings.overheadPercent}
-                  onChange={(e) => update('overheadPercent', Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(v) => update('overheadPercent', v)}
                 />
               </div>
               <div className="form-field">
                 <label className="form-label">{t(lang, 'deliveryInstall')}</label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
-                  step={10}
                   value={settings.deliveryAndInstall}
-                  onChange={(e) => update('deliveryAndInstall', Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(v) => update('deliveryAndInstall', v)}
                 />
               </div>
             </div>
@@ -630,35 +628,29 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
             <div className="grid-3">
               <div className="form-field">
                 <label className="form-label">{t(lang, 'sawRate')}</label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
-                  step={0.05}
                   value={settings.cutPricePerM}
-                  onChange={(e) => update('cutPricePerM', Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(v) => update('cutPricePerM', v)}
                 />
               </div>
               <div className="form-field">
                 <label className="form-label">{t(lang, 'edgeWorkRate')}</label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
-                  step={0.05}
                   value={settings.edgeWorkPricePerM}
-                  onChange={(e) => update('edgeWorkPricePerM', Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(v) => update('edgeWorkPricePerM', v)}
                 />
               </div>
               <div className="form-field">
                 <label className="form-label">{t(lang, 'drillRate')}</label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
-                  step={0.1}
                   value={settings.drillingPricePerPart}
-                  onChange={(e) => update('drillingPricePerPart', Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(v) => update('drillingPricePerPart', v)}
                 />
               </div>
             </div>
@@ -666,35 +658,29 @@ export const EconomicsDashboard: React.FC<EconomicsDashboardProps> = ({
             <div className="grid-3">
               <div className="form-field">
                 <label className="form-label">{t(lang, 'pvc04Rate')}</label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
-                  step={0.05}
                   value={settings.edge04PricePerM}
-                  onChange={(e) => update('edge04PricePerM', Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(v) => update('edge04PricePerM', v)}
                 />
               </div>
               <div className="form-field">
                 <label className="form-label">{t(lang, 'pvc20Rate')}</label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
-                  step={0.05}
                   value={settings.edge20PricePerM}
-                  onChange={(e) => update('edge20PricePerM', Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(v) => update('edge20PricePerM', v)}
                 />
               </div>
               <div className="form-field">
                 <label className="form-label">{t(lang, 'assemblyRate')}</label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
-                  step={0.1}
                   value={settings.assemblyPricePerPart}
-                  onChange={(e) => update('assemblyPricePerPart', Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(v) => update('assemblyPricePerPart', v)}
                 />
               </div>
             </div>

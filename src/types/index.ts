@@ -121,6 +121,7 @@ export interface StockRemnant {
   areaM2: number;
   estimatedValueUsd: number;
   sourceOrder: string;
+  sourceProjectId?: string;
   addedAt: string;
 }
 

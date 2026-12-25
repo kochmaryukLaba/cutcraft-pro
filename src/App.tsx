@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Layers,
   FolderKanban,
@@ -12,8 +12,10 @@ import {
   Printer,
   Sun,
   Moon,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
-import { DEFAULT_CUTTING, DEFAULT_ECONOMICS, PRESET_PROJECTS } from './data/presets';
+import { PRESET_PROJECTS } from './data/presets';
 import { runPacking } from './engine/packer';
 import { calculateEconomics } from './engine/economics';
 import {
@@ -34,8 +36,22 @@ import { CabinetBuilderModal } from './components/CabinetBuilderModal';
 import { CsvImportModal } from './components/CsvImportModal';
 import { exportProjectJson, formatMoney, formatNum } from './utils/format';
 import { STATUS_META, t } from './utils/i18n';
+import {
+  createNewProject,
+  getLocalIsoDate,
+  getNextOrderNumber,
+  mergeHarvestedRemnants,
+  normalizeProject,
+  normalizeStockRemnant,
+} from './utils/normalizeProject';
 
 type TabKey = 'projects' | 'cutting' | 'order' | 'economics' | 'proposal';
+
+interface ToastState {
+  message: string;
+  tone?: 'info' | 'error';
+  onUndo?: () => void;
+}
 
 const PROJECTS_STORAGE_KEY = 'cutcraft_pro_workspace_intl_v3';
 const STOCK_STORAGE_KEY = 'cutcraft_pro_stock_intl_v3';
@@ -44,13 +60,16 @@ function loadProjects(): ProjectData[] {
   try {
     const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as ProjectData[];
-      if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].materials) {
-        return parsed;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const normalized = parsed
+          .map((item) => normalizeProject(item))
+          .filter((p): p is ProjectData => p !== null);
+        if (normalized.length > 0) return normalized;
       }
     }
   } catch {
-    // ignore
+    // fallback to presets
   }
   return structuredClone(PRESET_PROJECTS);
 }
@@ -59,11 +78,15 @@ function loadStock(): StockRemnant[] {
   try {
     const raw = localStorage.getItem(STOCK_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as StockRemnant[];
-      if (Array.isArray(parsed)) return parsed;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((item, idx) => normalizeStockRemnant(item, idx))
+          .filter((r): r is StockRemnant => r !== null);
+      }
     }
   } catch {
-    // ignore
+    // fallback to default stock
   }
   return [
     {
@@ -92,6 +115,20 @@ export const App: React.FC = () => {
 
   const [showCabinetModal, setShowCabinetModal] = useState(false);
   const [showCsvModal, setShowCsvModal] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((next: ToastState) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast(next);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 6000);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -105,8 +142,9 @@ export const App: React.FC = () => {
   useEffect(() => {
     try {
       localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+      setStorageWarning(false);
     } catch {
-      // ignore
+      setStorageWarning(true);
     }
   }, [projects]);
 
@@ -114,16 +152,14 @@ export const App: React.FC = () => {
     try {
       localStorage.setItem(STOCK_STORAGE_KEY, JSON.stringify(stock));
     } catch {
-      // ignore
+      setStorageWarning(true);
     }
   }, [stock]);
 
   const updateCurrentProject = (updater: (prev: ProjectData) => ProjectData) => {
     setProjects((list) =>
       list.map((p) =>
-        p.id === project.id
-          ? { ...updater(p), updatedAt: new Date().toISOString().slice(0, 10) }
-          : p
+        p.id === project.id ? { ...updater(p), updatedAt: getLocalIsoDate() } : p
       )
     );
   };
@@ -139,39 +175,9 @@ export const App: React.FC = () => {
   );
 
   const handleCreateProject = () => {
-    const id = `proj-${Date.now()}`;
-    const num = `NC-2026-${String(Math.floor(1000 + Math.random() * 8999))}`;
-    const fresh: ProjectData = {
-      id,
-      name: `Custom Order ${num}`,
-      description: 'Custom millwork project',
-      status: 'draft',
-      updatedAt: new Date().toISOString().slice(0, 10),
-      materials: structuredClone(PRESET_PROJECTS[0].materials),
-      parts: [
-        {
-          id: `p-${Date.now()}`,
-          name: 'Cabinet Side Panel',
-          materialId: PRESET_PROJECTS[0].materials[0].id,
-          width: 720,
-          height: 560,
-          qty: 4,
-          allowRotate: true,
-          edges: { top: 'pvc20', bottom: 'pvc04', left: 'pvc04', right: 'none' },
-        },
-      ],
-      hardware: [],
-      cutting: { ...DEFAULT_CUTTING },
-      economics: { ...DEFAULT_ECONOMICS },
-      proposal: {
-        ...PRESET_PROJECTS[0].proposal,
-        orderNumber: num,
-        clientName: 'New Client',
-        projectTitle: `Custom Architectural Cabinetry (${num})`,
-      },
-    };
+    const fresh = createNewProject(projects, project.proposal);
     setProjects((prev) => [fresh, ...prev]);
-    setActiveProjectId(id);
+    setActiveProjectId(fresh.id);
     setActiveTab('order');
   };
 
@@ -182,13 +188,20 @@ export const App: React.FC = () => {
     copy.id = `proj-${Date.now()}`;
     copy.name = `${src.name} (Copy)`;
     copy.status = 'draft';
-    copy.proposal.orderNumber = `${src.proposal.orderNumber}-C`;
+    copy.updatedAt = getLocalIsoDate();
+    copy.proposal.orderNumber = getNextOrderNumber(projects);
     setProjects((prev) => [copy, ...prev]);
     setActiveProjectId(copy.id);
   };
 
   const handleDeleteProject = (id: string) => {
     if (projects.length <= 1) return;
+    const target = projects.find((p) => p.id === id);
+    if (!target) return;
+    const ok = window.confirm(
+      `${t(lang, 'confirmDeleteProject')} (${target.name} · ${target.parts.length} lines)`
+    );
+    if (!ok) return;
     const next = projects.filter((p) => p.id !== id);
     setProjects(next);
     if (activeProjectId === id) {
@@ -201,7 +214,7 @@ export const App: React.FC = () => {
   };
 
   const handleHarvestRemnants = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalIsoDate();
     const added: StockRemnant[] = [];
     for (const m of packing.byMaterial) {
       const sheetArea = (m.material.width * m.material.height) / 1_000_000;
@@ -218,13 +231,31 @@ export const App: React.FC = () => {
             areaM2: rem.areaM2,
             estimatedValueUsd: Math.round(rem.areaM2 * priceM2 * project.economics.remnantValueFactor),
             sourceOrder: project.proposal.orderNumber,
+            sourceProjectId: project.id,
             addedAt: today,
           });
         }
       }
     }
-    if (added.length > 0) {
-      setStock((prev) => [...added, ...prev]);
+    if (added.length === 0) {
+      showToast({ message: t(lang, 'harvestEmptyMsg') });
+      return;
+    }
+    setStock((prev) =>
+      mergeHarvestedRemnants(prev, added, project.id, project.proposal.orderNumber)
+    );
+    showToast({ message: `${t(lang, 'harvestedMsg')}: ${added.length} ${t(lang, 'sheets')}` });
+  };
+
+  const handleRemoveStockItem = (id: string) => {
+    const target = stock.find((x) => x.id === id);
+    const prev = stock;
+    setStock((list) => list.filter((x) => x.id !== id));
+    if (target) {
+      showToast({
+        message: `${t(lang, 'deletedItem')}: ${target.materialCode} ${target.width}×${target.height}`,
+        onUndo: () => setStock(prev),
+      });
     }
   };
 
@@ -242,24 +273,26 @@ export const App: React.FC = () => {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as ProjectData;
-        if (parsed && Array.isArray(parsed.materials) && Array.isArray(parsed.parts)) {
-          const imported: ProjectData = {
-            ...parsed,
-            id: `imp-${Date.now()}`,
-            status: parsed.status ?? 'draft',
-            updatedAt: new Date().toISOString().slice(0, 10),
-            proposal: {
-              ...PRESET_PROJECTS[0].proposal,
-              ...parsed.proposal,
-              accentColor: parsed.proposal?.accentColor ?? '#d97706',
-            },
-          };
-          setProjects((prev) => [imported, ...prev]);
-          setActiveProjectId(imported.id);
+        const parsed = JSON.parse(String(reader.result));
+        const normalized = normalizeProject(parsed, project.proposal);
+        if (!normalized) {
+          showToast({ message: t(lang, 'importError'), tone: 'error' });
+          return;
         }
+        const imported: ProjectData = {
+          ...normalized,
+          id: `imp-${Date.now()}`,
+          updatedAt: getLocalIsoDate(),
+          proposal: {
+            ...normalized.proposal,
+            orderNumber: normalized.proposal.orderNumber || getNextOrderNumber(projects),
+          },
+        };
+        setProjects((prev) => [imported, ...prev]);
+        setActiveProjectId(imported.id);
+        showToast({ message: `${t(lang, 'importSuccess')}: ${imported.name}` });
       } catch {
-        alert('Invalid project JSON file.');
+        showToast({ message: t(lang, 'importError'), tone: 'error' });
       }
     };
     reader.readAsText(file);
@@ -409,6 +442,7 @@ export const App: React.FC = () => {
               className="btn btn-sm"
               onClick={() => setTheme((th) => (th === 'dark' ? 'light' : 'dark'))}
               title="Toggle Dark / Light Theme"
+              aria-label="Toggle Dark / Light Theme"
             >
               {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
             </button>
@@ -447,7 +481,12 @@ export const App: React.FC = () => {
               />
             </label>
 
-            <button className="btn btn-sm" onClick={() => exportProjectJson(project)} title="Backup JSON">
+            <button
+              className="btn btn-sm"
+              onClick={() => exportProjectJson(project)}
+              title="Backup JSON"
+              aria-label="Backup JSON"
+            >
               <Download size={13} />
             </button>
 
@@ -458,6 +497,13 @@ export const App: React.FC = () => {
         </header>
 
         <main className="main-container">
+          {storageWarning && (
+            <div className="alert-banner no-print" role="alert">
+              <AlertTriangle size={18} />
+              <span>{t(lang, 'storageWarning')}</span>
+            </div>
+          )}
+
           {activeTab === 'projects' && (
             <ProjectsHub
               projects={projects}
@@ -474,12 +520,13 @@ export const App: React.FC = () => {
               onDeleteProject={handleDeleteProject}
               onUpdateStatus={handleUpdateStatus}
               onHarvestRemnants={handleHarvestRemnants}
-              onRemoveStockItem={(id) => setStock((prev) => prev.filter((x) => x.id !== id))}
+              onRemoveStockItem={handleRemoveStockItem}
             />
           )}
 
           {activeTab === 'cutting' && (
             <CuttingMap
+              projectId={project.id}
               packing={packing}
               settings={project.cutting}
               currency={currency}
@@ -500,6 +547,7 @@ export const App: React.FC = () => {
               onHardwareChange={(hardware) => updateCurrentProject((prev) => ({ ...prev, hardware }))}
               onOpenCabinetBuilder={() => setShowCabinetModal(true)}
               onOpenCsvImport={() => setShowCsvModal(true)}
+              onNotifyUndo={(message, onUndo) => showToast({ message, onUndo })}
             />
           )}
 
@@ -547,6 +595,34 @@ export const App: React.FC = () => {
             updateCurrentProject((prev) => ({ ...prev, parts: [...prev.parts, ...importedParts] }))
           }
         />
+      )}
+
+      {toast && (
+        <div
+          className={`toast-bar no-print ${toast.tone === 'error' ? 'toast-error' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span>{toast.message}</span>
+          {toast.onUndo && (
+            <button
+              className="btn btn-sm btn-primary"
+              onClick={() => {
+                toast.onUndo?.();
+                setToast(null);
+              }}
+            >
+              {t(lang, 'undo')}
+            </button>
+          )}
+          <button
+            className="btn-danger-ghost"
+            onClick={() => setToast(null)}
+            aria-label="Close notification"
+          >
+            <X size={14} />
+          </button>
+        </div>
       )}
     </div>
   );

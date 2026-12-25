@@ -23,6 +23,7 @@ import {
 } from '../types';
 import { formatMoney } from '../utils/format';
 import { HARDWARE_CAT_LABELS, t } from '../utils/i18n';
+import { NumberInput } from './NumberInput';
 
 interface PartsEditorProps {
   materials: MaterialSheet[];
@@ -35,6 +36,7 @@ interface PartsEditorProps {
   onHardwareChange: (next: HardwareItem[]) => void;
   onOpenCabinetBuilder: () => void;
   onOpenCsvImport: () => void;
+  onNotifyUndo?: (message: string, undo: () => void) => void;
 }
 
 const NEXT_EDGE: Record<EdgeType, EdgeType> = {
@@ -54,6 +56,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   onHardwareChange,
   onOpenCabinetBuilder,
   onOpenCsvImport,
+  onNotifyUndo,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMatId, setFilterMatId] = useState<string>('all');
@@ -82,9 +85,26 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
 
   const deleteMaterial = (id: string) => {
     if (materials.length <= 1) return;
+    const target = materials.find((m) => m.id === id);
+    const linked = parts.filter((p) => p.materialId === id);
+    if (linked.length > 0) {
+      const ok = window.confirm(
+        `${t(lang, 'confirmDeleteMaterial')} ${linked.length} ${t(lang, 'parts')} (${target?.name ?? id})`
+      );
+      if (!ok) return;
+    }
+    const prevMaterials = materials;
+    const prevParts = parts;
     const remaining = materials.filter((m) => m.id !== id);
     onMaterialsChange(remaining);
-    onPartsChange(parts.map((p) => (p.materialId === id ? { ...p, materialId: remaining[0].id } : p)));
+    if (linked.length > 0) {
+      onPartsChange(parts.map((p) => (p.materialId === id ? { ...p, materialId: remaining[0].id } : p)));
+    } else if (target) {
+      onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${target.name}`, () => {
+        onMaterialsChange(prevMaterials);
+        onPartsChange(prevParts);
+      });
+    }
   };
 
   const updatePart = (id: string, patch: Partial<PartItem>) => {
@@ -127,7 +147,12 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   };
 
   const deletePart = (id: string) => {
+    const target = parts.find((p) => p.id === id);
+    const prev = parts;
     onPartsChange(parts.filter((p) => p.id !== id));
+    if (target) {
+      onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${target.name}`, () => onPartsChange(prev));
+    }
   };
 
   const updateHardware = (id: string, patch: Partial<HardwareItem>) => {
@@ -149,7 +174,12 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   };
 
   const deleteHardware = (id: string) => {
+    const target = hardware.find((h) => h.id === id);
+    const prev = hardware;
     onHardwareChange(hardware.filter((h) => h.id !== id));
+    if (target) {
+      onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${target.name}`, () => onHardwareChange(prev));
+    }
   };
 
   const filteredParts = parts.filter((p) => {
@@ -219,43 +249,40 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                     />
                   </td>
                   <td>
-                    <input
+                    <NumberInput
                       className="cell-input input-mono"
-                      type="number"
-                      min={3}
-                      max={50}
+                      min={1}
+                      max={100}
                       value={m.thickness}
-                      onChange={(e) => updateMaterial(m.id, { thickness: Number(e.target.value) || 16 })}
+                      onChange={(v) => updateMaterial(m.id, { thickness: v })}
                     />
                   </td>
                   <td>
-                    <input
+                    <NumberInput
                       className="cell-input input-mono"
-                      type="number"
-                      min={500}
-                      max={4000}
+                      min={50}
+                      max={10000}
+                      integer
                       value={m.width}
-                      onChange={(e) => updateMaterial(m.id, { width: Number(e.target.value) || 2800 })}
+                      onChange={(v) => updateMaterial(m.id, { width: v })}
                     />
                   </td>
                   <td>
-                    <input
+                    <NumberInput
                       className="cell-input input-mono"
-                      type="number"
-                      min={500}
-                      max={3000}
+                      min={50}
+                      max={10000}
+                      integer
                       value={m.height}
-                      onChange={(e) => updateMaterial(m.id, { height: Number(e.target.value) || 2070 })}
+                      onChange={(v) => updateMaterial(m.id, { height: v })}
                     />
                   </td>
                   <td>
-                    <input
+                    <NumberInput
                       className="cell-input input-mono"
-                      type="number"
                       min={0}
-                      step={1}
                       value={m.pricePerSheet}
-                      onChange={(e) => updateMaterial(m.id, { pricePerSheet: Number(e.target.value) || 0 })}
+                      onChange={(v) => updateMaterial(m.id, { pricePerSheet: v })}
                     />
                   </td>
                   <td>
@@ -406,33 +433,31 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                     </select>
                   </td>
                   <td>
-                    <input
+                    <NumberInput
                       className="cell-input input-mono"
-                      type="number"
-                      min={30}
-                      max={3500}
+                      min={10}
+                      max={10000}
                       value={p.width}
-                      onChange={(e) => updatePart(p.id, { width: Math.max(10, Number(e.target.value) || 0) })}
+                      onChange={(v) => updatePart(p.id, { width: v })}
                     />
                   </td>
                   <td>
-                    <input
+                    <NumberInput
                       className="cell-input input-mono"
-                      type="number"
-                      min={30}
-                      max={3500}
+                      min={10}
+                      max={10000}
                       value={p.height}
-                      onChange={(e) => updatePart(p.id, { height: Math.max(10, Number(e.target.value) || 0) })}
+                      onChange={(v) => updatePart(p.id, { height: v })}
                     />
                   </td>
                   <td>
-                    <input
+                    <NumberInput
                       className="cell-input input-mono"
-                      type="number"
                       min={1}
-                      max={500}
+                      max={10000}
+                      integer
                       value={p.qty}
-                      onChange={(e) => updatePart(p.id, { qty: Math.max(1, Number(e.target.value) || 1) })}
+                      onChange={(v) => updatePart(p.id, { qty: v })}
                     />
                   </td>
                   <td style={{ textAlign: 'center' }}>
@@ -542,12 +567,13 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                     </select>
                   </td>
                   <td>
-                    <input
+                    <NumberInput
                       className="cell-input input-mono"
-                      type="number"
                       min={0}
+                      max={100000}
+                      integer
                       value={h.qty}
-                      onChange={(e) => updateHardware(h.id, { qty: Math.max(0, Number(e.target.value) || 0) })}
+                      onChange={(v) => updateHardware(h.id, { qty: v })}
                     />
                   </td>
                   <td>
@@ -558,15 +584,11 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
                     />
                   </td>
                   <td>
-                    <input
+                    <NumberInput
                       className="cell-input input-mono"
-                      type="number"
                       min={0}
-                      step={0.5}
                       value={h.unitPrice}
-                      onChange={(e) =>
-                        updateHardware(h.id, { unitPrice: Math.max(0, Number(e.target.value) || 0) })
-                      }
+                      onChange={(v) => updateHardware(h.id, { unitPrice: v })}
                     />
                   </td>
                   <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>

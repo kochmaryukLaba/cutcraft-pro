@@ -23,6 +23,7 @@ import { t } from '../utils/i18n';
 import { resolveMachine } from '../engine/packer';
 import { SheetSvg } from './SheetSvg';
 import { UnplacedAlert } from './UnplacedAlert';
+import { NumberInput } from './NumberInput';
 
 interface ProposalViewProps {
   project: ProjectData;
@@ -219,35 +220,37 @@ export const ProposalView: React.FC<ProposalViewProps> = ({
                 <label className="form-label">
                   {t(lang, 'leadTime')} ({t(lang, 'days')})
                 </label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
-                  min={1}
+                  min={0}
+                  max={365}
+                  integer
                   value={meta.productionDays}
-                  onChange={(e) => updateMeta('productionDays', Number(e.target.value) || 14)}
+                  onChange={(v) => updateMeta('productionDays', v)}
                 />
               </div>
               <div className="form-field">
                 <label className="form-label">
                   {t(lang, 'warranty')} ({t(lang, 'months')})
                 </label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
+                  max={120}
+                  integer
                   value={meta.warrantyMonths}
-                  onChange={(e) => updateMeta('warrantyMonths', Number(e.target.value) || 24)}
+                  onChange={(v) => updateMeta('warrantyMonths', v)}
                 />
               </div>
               <div className="form-field">
                 <label className="form-label">Deposit (%)</label>
-                <input
+                <NumberInput
                   className="input input-mono"
-                  type="number"
                   min={0}
                   max={100}
+                  integer
                   value={meta.prepaymentPercent}
-                  onChange={(e) => updateMeta('prepaymentPercent', Number(e.target.value) || 50)}
+                  onChange={(v) => updateMeta('prepaymentPercent', v)}
                 />
               </div>
             </div>
