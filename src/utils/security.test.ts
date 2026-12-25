@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  exceedsImportLimits,
   safeJsonParse,
   sanitizeFilename,
   sanitizeHexColor,
@@ -18,26 +19,26 @@ describe('Security hardening', () => {
     expect(Object.prototype.hasOwnProperty.call(parsed, 'constructor')).toBe(false);
   });
 
-  it('caps total part pieces and array sizes on import to prevent DoS in 2D packer', () => {
-    const hugeParts = Array.from({ length: 600 }, (_, i) => ({
-      id: `p-${i}`,
-      name: 'X'.repeat(500),
-      materialId: 'm1',
-      width: 500,
-      height: 400,
-      qty: 9999,
-    }));
-    const res = normalizeProject({
-      id: 'dos',
-      name: 'A'.repeat(1000),
-      materials: [{ id: 'm1', name: 'Oak', width: 2800, height: 2070, pricePerSheet: 50 }],
-      parts: hugeParts,
-    })!;
-    const totalPieces = res.parts.reduce((s, p) => s + p.qty, 0);
-    expect(res.name.length).toBeLessThanOrEqual(SECURITY_LIMITS.maxStringLen);
-    expect(res.parts.length).toBeLessThanOrEqual(SECURITY_LIMITS.maxPartRows);
-    expect(totalPieces).toBeLessThanOrEqual(SECURITY_LIMITS.maxTotalPartPieces);
-    expect(res.parts[0].name.length).toBeLessThanOrEqual(SECURITY_LIMITS.maxStringLen);
+  it('keeps large saved orders intact and flags oversized imports instead of trimming them', () => {
+    const make = (rows: number, qty: number) =>
+      normalizeProject({
+        name: 'A'.repeat(1000),
+        materials: [{ id: 'm1', name: 'Oak', width: 2800, height: 2070, pricePerSheet: 50 }],
+        parts: Array.from({ length: rows }, (_, i) => ({
+          id: `p-${i}`,
+          materialId: 'm1',
+          width: 500,
+          height: 400,
+          qty,
+        })),
+      })!;
+    const big = make(600, 10);
+    expect(big.name).toHaveLength(1000);
+    expect(big.parts).toHaveLength(600);
+    expect(make(1, 1000).parts[0].qty).toBe(1000);
+    expect(exceedsImportLimits(big)).toBe(false);
+    expect(exceedsImportLimits(make(600, 9999))).toBe(true);
+    expect(exceedsImportLimits(make(SECURITY_LIMITS.maxPartRows + 1, 1))).toBe(true);
   });
 
   it('sanitizes download filenames against path traversal and special characters', () => {

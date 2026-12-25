@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -17,8 +20,35 @@ function prodCspPlugin(): Plugin {
   };
 }
 
+/** Вписывает в sw.js все файлы сборки, чтобы офлайн работал уже после первого визита. */
+function precachePlugin(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'cutcraft-precache',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const skip = new Set(['sw.js', 'index.html', '_headers']);
+      const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
+        .filter((f) => f.isFile())
+        .map((f) => join(f.parentPath, f.name).slice(outDir.length + 1).replaceAll('\\', '/'))
+        .sort();
+      const hash = createHash('sha256');
+      for (const file of files) hash.update(file).update(readFileSync(join(outDir, file)));
+      const assets = files.filter((f) => !skip.has(f)).map((f) => `, '/${f}'`);
+      const swPath = join(outDir, 'sw.js');
+      const sw = readFileSync(swPath, 'utf8')
+        .replace('__BUILD_HASH__', hash.digest('hex').slice(0, 12))
+        .replace(' /* __BUILD_ASSETS__ */', assets.join(''));
+      writeFileSync(swPath, sw);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), prodCspPlugin()],
+  plugins: [react(), prodCspPlugin(), precachePlugin()],
   server: {
     port: 5173,
   },

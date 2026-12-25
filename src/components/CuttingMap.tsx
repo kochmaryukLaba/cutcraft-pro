@@ -41,7 +41,12 @@ interface CuttingMapProps {
   rates: ExchangeRates;
   lang: LanguageCode;
   onSettingsChange: (next: CuttingSettings) => void;
-  onDeductUsedStock?: (ids: string[]) => void;
+  /** Использованы в раскрое, но ещё числятся на складе. */
+  stockToDeduct: number;
+  /** Списаны под заказ, но раскрою больше не нужны. */
+  stockToReturn: number;
+  onDeductStock: () => void;
+  onReturnStock: () => void;
 }
 
 export const CuttingMap: React.FC<CuttingMapProps> = ({
@@ -54,7 +59,10 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
   rates,
   lang,
   onSettingsChange,
-  onDeductUsedStock,
+  stockToDeduct,
+  stockToReturn,
+  onDeductStock,
+  onReturnStock,
 }) => {
   const [selectedMatId, setSelectedMatId] = useState<string>(
     packing.byMaterial[0]?.material.id ?? ''
@@ -197,12 +205,14 @@ export const CuttingMap: React.FC<CuttingMapProps> = ({
 
         {activeMat && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {packing.usedStockIds.length > 0 && onDeductUsedStock && (
-              <button
-                className="btn btn-emerald btn-sm"
-                onClick={() => onDeductUsedStock(packing.usedStockIds)}
-              >
-                {t(lang, 'deductStockBtn')} ({packing.usedStockIds.length})
+            {stockToDeduct > 0 && (
+              <button className="btn btn-emerald btn-sm" onClick={onDeductStock}>
+                {t(lang, 'deductStockBtn')} ({stockToDeduct})
+              </button>
+            )}
+            {stockToReturn > 0 && (
+              <button className="btn btn-sm" onClick={onReturnStock}>
+                {t(lang, 'returnStockBtn')} ({stockToReturn})
               </button>
             )}
             <span className="badge-tag badge-amber mono">{activeMat.strategyUsed}</span>

@@ -11,7 +11,7 @@ function scaleCoord(mm: number, unit: UnitSystem): string {
 }
 
 function sanitizeDxfText(raw: string): string {
-  // DXF ASCII R12/R2000 не любит переводы строк и спецсимволы
+  // DXF R12 не любит переводы строк и спецсимволы
   return raw.replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7e]/g, '').slice(0, 64) || 'PART';
 }
 
@@ -32,14 +32,19 @@ function dxfRect(
   const y2 = scaleCoord(sheetH - y, unit);
 
   return [
-    '0', 'LWPOLYLINE',
+    '0', 'POLYLINE',
     '8', layer,
-    '90', '4',
+    '66', '1', // далее идут вершины
     '70', '1', // closed polyline
-    '10', x1, '20', y1,
-    '10', x2, '20', y1,
-    '10', x2, '20', y2,
-    '10', x1, '20', y2,
+    '10', '0', '20', '0', '30', '0',
+    ...[
+      [x1, y1],
+      [x2, y1],
+      [x2, y2],
+      [x1, y2],
+    ].flatMap(([vx, vy]) => ['0', 'VERTEX', '8', layer, '10', vx, '20', vy, '30', '0']),
+    '0', 'SEQEND',
+    '8', layer,
   ];
 }
 
@@ -83,31 +88,39 @@ function dxfText(
   ];
 }
 
-function dxfHeader(unit: UnitSystem): string[] {
-  const insunits = unit === 'in' ? '1' : '4'; // 1 = Inches, 4 = Millimeters
+const LAYERS: Array<[name: string, color: number]> = [
+  ['0', 7],
+  ['SHEET', 7],
+  ['PARTS', 4],
+  ['OFFCUTS', 3],
+  ['LABELS', 2],
+  ['CUTS', 1],
+];
+
+/**
+ * Формат R12 (AC1009): более новые требуют handles и метки подклассов,
+ * без которых AutoCAD файл не открывает.
+ */
+function dxfHeader(): string[] {
   return [
     '0', 'SECTION',
     '2', 'HEADER',
     '9', '$ACADVER',
-    '1', 'AC1015',
-    '9', '$INSUNITS',
-    '70', insunits,
+    '1', 'AC1009',
     '0', 'ENDSEC',
     '0', 'SECTION',
     '2', 'TABLES',
     '0', 'TABLE',
+    '2', 'LTYPE',
+    '70', '1',
+    '0', 'LTYPE', '2', 'CONTINUOUS', '70', '0', '3', 'Solid line', '72', '65', '73', '0', '40', '0',
+    '0', 'ENDTAB',
+    '0', 'TABLE',
     '2', 'LAYER',
-    '70', '5',
-    // Layer SHEET (color 7 = white)
-    '0', 'LAYER', '2', 'SHEET', '70', '0', '62', '7', '6', 'CONTINUOUS',
-    // Layer PARTS (color 4 = cyan)
-    '0', 'LAYER', '2', 'PARTS', '70', '0', '62', '4', '6', 'CONTINUOUS',
-    // Layer OFFCUTS (color 3 = green)
-    '0', 'LAYER', '2', 'OFFCUTS', '70', '0', '62', '3', '6', 'CONTINUOUS',
-    // Layer LABELS (color 2 = yellow)
-    '0', 'LAYER', '2', 'LABELS', '70', '0', '62', '2', '6', 'CONTINUOUS',
-    // Layer CUTS (color 1 = red)
-    '0', 'LAYER', '2', 'CUTS', '70', '0', '62', '1', '6', 'CONTINUOUS',
+    '70', String(LAYERS.length),
+    ...LAYERS.flatMap(([name, color]) => [
+      '0', 'LAYER', '2', name, '70', '0', '62', String(color), '6', 'CONTINUOUS',
+    ]),
     '0', 'ENDTAB',
     '0', 'ENDSEC',
     '0', 'SECTION',
@@ -122,6 +135,8 @@ function appendSheetEntities(
   unit: UnitSystem,
   offsetX = 0
 ): void {
+  const dims = (w: number, h: number) => `${scaleCoord(w, unit)}x${scaleCoord(h, unit)}`;
+
   // Внешний контур листа
   lines.push(...dxfRect('SHEET', 0, 0, sheet.width, sheet.height, sheet.height, unit, offsetX));
 
@@ -147,7 +162,7 @@ function appendSheetEntities(
       ...dxfRect('PARTS', part.x, part.y, part.width, part.height, sheet.height, unit, offsetX)
     );
     const textH = Math.max(14, Math.min(36, Math.min(part.width, part.height) * 0.14));
-    const label = `#${part.labelIndex} ${part.code} ${part.width}x${part.height}`;
+    const label = `#${part.labelIndex} ${part.code} ${dims(part.width, part.height)}`;
     lines.push(
       ...dxfText(
         'LABELS',
@@ -173,7 +188,7 @@ function appendSheetEntities(
         rem.x + 20,
         rem.y + rem.height / 2,
         24,
-        `OFFCUT ${rem.width}x${rem.height}`,
+        `OFFCUT ${dims(rem.width, rem.height)}`,
         sheet.height,
         unit,
         offsetX
@@ -197,7 +212,7 @@ function appendSheetEntities(
       0,
       -40,
       32,
-      `${material.code} Sheet #${sheet.sheetIndex + 1} (${sheet.width}x${sheet.height} mm)`,
+      `${material.code} Sheet #${sheet.sheetIndex + 1} (${dims(sheet.width, sheet.height)} ${unit})`,
       sheet.height,
       unit,
       offsetX
@@ -206,14 +221,14 @@ function appendSheetEntities(
 }
 
 /**
- * Генерирует валидный ASCII DXF (AC1015 / AutoCAD 2000) для одного листа раскроя.
+ * Генерирует ASCII DXF R12 для одного листа раскроя.
  */
 export function buildSheetDxf(
   sheet: SheetLayout,
   material: MaterialSheet,
   unit: UnitSystem = 'mm'
 ): string {
-  const lines = dxfHeader(unit);
+  const lines = dxfHeader();
   appendSheetEntities(lines, sheet, material, unit, 0);
   lines.push('0', 'ENDSEC', '0', 'EOF');
   return lines.join('\n') + '\n';
@@ -224,7 +239,7 @@ export function buildSheetDxf(
  * разложенными в ряд с отступом 300 мм — удобно для открытия в AutoCAD / VCarve за один раз.
  */
 export function buildProjectDxf(packing: PackingSummary, unit: UnitSystem = 'mm'): string {
-  const lines = dxfHeader(unit);
+  const lines = dxfHeader();
   let offsetX = 0;
   const GAP_MM = 300;
   for (const m of packing.byMaterial) {

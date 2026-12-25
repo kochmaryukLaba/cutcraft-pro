@@ -1,5 +1,5 @@
 import { DEFAULT_CUTTING, DEFAULT_ECONOMICS, PRESET_PROJECTS } from '../data/presets';
-import { clampText, sanitizeHexColor, SECURITY_LIMITS } from './security';
+import { sanitizeHexColor } from './security';
 import {
   CuttingMachine,
   CuttingSettings,
@@ -58,8 +58,8 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function safeStr(v: unknown, fallback: string, maxLen: number = SECURITY_LIMITS.maxStringLen): string {
-  return typeof v === 'string' ? clampText(v, maxLen) : fallback;
+function safeStr(v: unknown, fallback: string): string {
+  return typeof v === 'string' ? v : fallback;
 }
 
 function safeColor(v: unknown, fallback: string): string {
@@ -121,7 +121,7 @@ function normalizePart(raw: unknown, idx: number, fallbackMatId: string): PartIt
     materialId: safeStr(raw.materialId, fallbackMatId),
     width: safeNum(raw.width, 400, { min: 10, max: 10000 }),
     height: safeNum(raw.height, 300, { min: 10, max: 10000 }),
-    qty: safeNum(raw.qty, 1, { min: 1, max: SECURITY_LIMITS.maxQtyPerRow, integer: true }),
+    qty: safeNum(raw.qty, 1, { min: 1, integer: true }),
     allowRotate: typeof raw.allowRotate === 'boolean' ? raw.allowRotate : true,
     edges: normalizeEdges(raw.edges),
   };
@@ -210,7 +210,7 @@ function normalizeProposal(raw: unknown, fallbackCompany?: Partial<ProposalMeta>
     warrantyMonths: safeNum(src.warrantyMonths, 24, { min: 0, max: 120, integer: true }),
     prepaymentPercent: safeNum(src.prepaymentPercent, 50, { min: 0, max: 100, integer: true }),
     accentColor: safeColor(src.accentColor, baseCompany.accentColor ?? '#d97706'),
-    notes: safeStr(src.notes, '', SECURITY_LIMITS.maxNotesLen),
+    notes: safeStr(src.notes, ''),
   };
 }
 
@@ -222,35 +222,27 @@ export function normalizeProject(
   if (!Array.isArray(input.materials) || !Array.isArray(input.parts)) return null;
 
   const materials = input.materials
-    .slice(0, SECURITY_LIMITS.maxMaterials)
     .map((m, idx) => normalizeMaterial(m, idx))
     .filter((m): m is MaterialSheet => m !== null);
 
   if (materials.length === 0) return null;
 
   const fallbackMatId = materials[0].id;
-  const rawParts = input.parts
-    .slice(0, SECURITY_LIMITS.maxPartRows)
+  const parts = input.parts
     .map((p, idx) => normalizePart(p, idx, fallbackMatId))
     .filter((p): p is PartItem => p !== null);
   if (parts.length < input.parts.length) return null;
 
-  // Ограничиваем суммарное число деталей, чтобы импорт не мог вызвать DoS в 2D-раскрое
-  const parts: PartItem[] = [];
-  let totalPieces = 0;
-  for (const p of rawParts) {
-    const remainingBudget = SECURITY_LIMITS.maxTotalPartPieces - totalPieces;
-    if (remainingBudget <= 0) break;
-    const clampedQty = Math.min(p.qty, remainingBudget);
-    parts.push(clampedQty === p.qty ? p : { ...p, qty: clampedQty });
-    totalPieces += clampedQty;
-  }
-
   const hardware = Array.isArray(input.hardware)
     ? input.hardware
-        .slice(0, SECURITY_LIMITS.maxHardwareRows)
         .map((h, idx) => normalizeHardware(h, idx))
         .filter((h): h is HardwareItem => h !== null)
+    : [];
+
+  const reservedStock = Array.isArray(input.reservedStock)
+    ? input.reservedStock
+        .map((r, idx) => normalizeStockRemnant(r, idx))
+        .filter((r): r is StockRemnant => r !== null)
     : [];
 
   const status: OrderStatus =
@@ -275,6 +267,7 @@ export function normalizeProject(
     cutting: normalizeCutting(input.cutting),
     economics: normalizeEconomics(input.economics),
     proposal,
+    ...(reservedStock.length > 0 ? { reservedStock } : {}),
   };
 }
 
@@ -359,6 +352,27 @@ export function createNewProject(
       notes: '',
     },
   };
+}
+
+/**
+ * Остатки, из которых можно кроить заказ: сначала уже списанные под него, потом склад.
+ * Обрезки самого заказа не годятся: они появятся только после его распила.
+ */
+export function stockForProject(
+  stock: StockRemnant[],
+  projectId: string,
+  orderNumber: string,
+  reserved: StockRemnant[] = []
+): StockRemnant[] {
+  const foreign = stock.filter((item) =>
+    item.sourceProjectId ? item.sourceProjectId !== projectId : item.sourceOrder !== orderNumber
+  );
+  return [...reserved, ...foreign];
+}
+
+export function addMissingStock(stock: StockRemnant[], items: StockRemnant[]): StockRemnant[] {
+  const known = new Set(stock.map((r) => r.id));
+  return [...items.filter((r) => !known.has(r.id)), ...stock];
 }
 
 export function mergeHarvestedRemnants(

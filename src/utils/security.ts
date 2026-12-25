@@ -1,13 +1,24 @@
+import { ProjectData } from '../types';
+
 export const SECURITY_LIMITS = {
   maxImportFileBytes: 2 * 1024 * 1024, // 2 MB
-  maxMaterials: 100,
-  maxPartRows: 500,
-  maxHardwareRows: 500,
-  maxQtyPerRow: 500,
-  maxTotalPartPieces: 2500,
-  maxStringLen: 200,
-  maxNotesLen: 2000,
+  maxMaterials: 500,
+  maxPartRows: 5000,
+  maxHardwareRows: 5000,
+  maxTotalPartPieces: 10000,
 } as const;
+
+/** Слишком большой заказ отклоняем целиком: урезанный выглядел бы как настоящий. */
+export function exceedsImportLimits(
+  project: Pick<ProjectData, 'materials' | 'parts' | 'hardware'>
+): boolean {
+  return (
+    project.materials.length > SECURITY_LIMITS.maxMaterials ||
+    project.parts.length > SECURITY_LIMITS.maxPartRows ||
+    project.hardware.length > SECURITY_LIMITS.maxHardwareRows ||
+    project.parts.reduce((sum, p) => sum + p.qty, 0) > SECURITY_LIMITS.maxTotalPartPieces
+  );
+}
 
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -32,8 +43,4 @@ export function sanitizeFilename(raw: string | undefined, fallback = 'order'): s
     .replace(/^_+|_+$/g, '')
     .slice(0, 64);
   return cleaned || fallback;
-}
-
-export function clampText(raw: string, maxLen: number = SECURITY_LIMITS.maxStringLen): string {
-  return raw.length > maxLen ? raw.slice(0, maxLen) : raw;
 }

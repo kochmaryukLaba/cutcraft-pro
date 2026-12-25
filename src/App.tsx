@@ -47,14 +47,16 @@ import {
 import { UnitSystem } from './utils/units';
 import { STATUS_META, t } from './utils/i18n';
 import {
+  addMissingStock,
   createNewProject,
   getLocalIsoDate,
   getNextOrderNumber,
   mergeHarvestedRemnants,
   normalizeProject,
   normalizeStockRemnant,
+  stockForProject,
 } from './utils/normalizeProject';
-import { safeJsonParse, SECURITY_LIMITS } from './utils/security';
+import { exceedsImportLimits, safeJsonParse, SECURITY_LIMITS } from './utils/security';
 
 import {
   PROJECTS_STORAGE_KEY,
@@ -246,43 +248,58 @@ export const App: React.FC = () => {
     }
   }, [stock]);
 
+  const projectRef = useRef(project);
+  projectRef.current = project;
+
   const updateCurrentProject = useCallback(
     (updater: (prev: ProjectData) => ProjectData) => {
-      setProjects((list) => {
-        const cur = list.find((p) => p.id === project.id);
-        if (cur) {
-          setHistory((h) => ({
-            past: [...h.past.slice(-39), cur],
-            future: [],
-          }));
-        }
-        return list.map((p) =>
+      const current = projectRef.current;
+      // Отмена из уведомления может прийти, когда уже открыт другой заказ
+      if (current.id === project.id) {
+        setHistory((h) => ({
+          past: h.past[h.past.length - 1] === current ? h.past : [...h.past.slice(-39), current],
+          future: [],
+        }));
+      }
+      setProjects((list) =>
+        list.map((p) =>
           p.id === project.id ? { ...updater(p), updatedAt: getLocalIsoDate() } : p
-        );
-      });
+        )
+      );
     },
     [project.id]
   );
+
+  // Статус и списанные остатки меняются вне истории, поэтому отмена их не трогает
+  const restoreSnapshot = useCallback((snapshot: ProjectData) => {
+    setProjects((list) =>
+      list.map((p) =>
+        p.id === snapshot.id
+          ? { ...snapshot, status: p.status, reservedStock: p.reservedStock }
+          : p
+      )
+    );
+  }, []);
 
   const handleUndo = useCallback(() => {
     setHistory((h) => {
       if (h.past.length === 0) return h;
       const previous = h.past[h.past.length - 1];
       const nextPast = h.past.slice(0, -1);
-      setProjects((list) => list.map((p) => (p.id === previous.id ? previous : p)));
+      restoreSnapshot(previous);
       return { past: nextPast, future: [project, ...h.future.slice(0, 39)] };
     });
-  }, [project]);
+  }, [project, restoreSnapshot]);
 
   const handleRedo = useCallback(() => {
     setHistory((h) => {
       if (h.future.length === 0) return h;
       const next = h.future[0];
       const nextFuture = h.future.slice(1);
-      setProjects((list) => list.map((p) => (p.id === next.id ? next : p)));
+      restoreSnapshot(next);
       return { past: [...h.past.slice(-39), project], future: nextFuture };
     });
-  }, [project]);
+  }, [project, restoreSnapshot]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -315,10 +332,44 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo, project, lang]);
 
-  const packing = useMemo(
-    () => runPacking(project.materials, project.parts, project.cutting, stock),
-    [project.materials, project.parts, project.cutting, stock]
+  const availableStock = useMemo(
+    () => stockForProject(stock, project.id, project.proposal.orderNumber, project.reservedStock),
+    [stock, project.id, project.proposal.orderNumber, project.reservedStock]
   );
+
+  const packing = useMemo(
+    () => runPacking(project.materials, project.parts, project.cutting, availableStock),
+    [project.materials, project.parts, project.cutting, availableStock]
+  );
+
+  const reservedStock = project.reservedStock ?? [];
+  const stockToDeduct = stock.filter((r) => packing.usedStockIds.includes(r.id));
+  const stockToReturn = reservedStock.filter((r) => !packing.usedStockIds.includes(r.id));
+
+  /** Переносит остатки со склада в заказ: раскрой и цена после списания не меняются. */
+  const reserveStock = (projectId: string, items: StockRemnant[]) => {
+    const ids = new Set(items.map((r) => r.id));
+    setStock((list) => list.filter((r) => !ids.has(r.id)));
+    setProjects((list) =>
+      list.map((p) =>
+        p.id === projectId
+          ? { ...p, reservedStock: addMissingStock(p.reservedStock ?? [], items) }
+          : p
+      )
+    );
+  };
+
+  const returnStock = (projectId: string, items: StockRemnant[]) => {
+    const ids = new Set(items.map((r) => r.id));
+    setStock((list) => addMissingStock(list, items));
+    setProjects((list) =>
+      list.map((p) =>
+        p.id === projectId
+          ? { ...p, reservedStock: (p.reservedStock ?? []).filter((r) => !ids.has(r.id)) }
+          : p
+      )
+    );
+  };
 
   const economics = useMemo(
     () =>
@@ -346,6 +397,7 @@ export const App: React.FC = () => {
     copy.id = `proj-${Date.now()}`;
     copy.name = `${src.name} (Copy)`;
     copy.status = 'draft';
+    delete copy.reservedStock;
     copy.updatedAt = getLocalIsoDate();
     copy.proposal.orderNumber = getNextOrderNumber(projects);
     setProjects((prev) => [copy, ...prev]);
@@ -442,8 +494,17 @@ export const App: React.FC = () => {
           showToast({ message: t(lang, 'importError'), tone: 'error' });
           return;
         }
+        if (exceedsImportLimits(normalized)) {
+          showToast({ message: t(lang, 'importTooLarge'), tone: 'error' });
+          return;
+        }
+        // Те же остатки уже могут числиться на складе или за исходным заказом
+        const known = new Set(
+          [...stock, ...projects.flatMap((p) => p.reservedStock ?? [])].map((r) => r.id)
+        );
         const imported: ProjectData = {
           ...normalized,
+          reservedStock: normalized.reservedStock?.filter((r) => !known.has(r.id)),
           id: `imp-${Date.now()}`,
           updatedAt: getLocalIsoDate(),
           proposal: {
@@ -752,14 +813,18 @@ export const App: React.FC = () => {
               rates={rates}
               lang={lang}
               onSettingsChange={(cutting) => updateCurrentProject((prev) => ({ ...prev, cutting }))}
-              onDeductUsedStock={(ids) => {
-                const idSet = new Set(ids);
-                const prevStock = stock;
-                setStock((list) => list.filter((item) => !idSet.has(item.id)));
+              stockToDeduct={stockToDeduct.length}
+              stockToReturn={stockToReturn.length}
+              onDeductStock={() => {
+                reserveStock(project.id, stockToDeduct);
                 showToast({
-                  message: `${t(lang, 'deductedStockMsg')}: ${ids.length}`,
-                  onUndo: () => setStock(prevStock),
+                  message: `${t(lang, 'deductedStockMsg')}: ${stockToDeduct.length}`,
+                  onUndo: () => returnStock(project.id, stockToDeduct),
                 });
+              }}
+              onReturnStock={() => {
+                returnStock(project.id, stockToReturn);
+                showToast({ message: `${t(lang, 'returnedStockMsg')}: ${stockToReturn.length}` });
               }}
             />
           )}
@@ -776,6 +841,7 @@ export const App: React.FC = () => {
               onMaterialsChange={(materials) => updateCurrentProject((prev) => ({ ...prev, materials }))}
               onPartsChange={(parts) => updateCurrentProject((prev) => ({ ...prev, parts }))}
               onHardwareChange={(hardware) => updateCurrentProject((prev) => ({ ...prev, hardware }))}
+              onProjectChange={updateCurrentProject}
               onOpenCabinetBuilder={() => setShowCabinetModal(true)}
               onOpenCsvImport={() => setShowCsvModal(true)}
               onNotifyUndo={(message, onUndo) => showToast({ message, onUndo })}

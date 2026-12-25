@@ -20,6 +20,7 @@ import {
   MaterialSheet,
   PartEdges,
   PartItem,
+  ProjectData,
 } from '../types';
 import { ExchangeRates, formatMoney } from '../utils/format';
 import { mmToUnit, UnitSystem, unitSuffix, unitToMm } from '../utils/units';
@@ -38,6 +39,7 @@ interface PartsEditorProps {
   onMaterialsChange: (next: MaterialSheet[]) => void;
   onPartsChange: (next: PartItem[]) => void;
   onHardwareChange: (next: HardwareItem[]) => void;
+  onProjectChange: (updater: (prev: ProjectData) => ProjectData) => void;
   onOpenCabinetBuilder: () => void;
   onOpenCsvImport: () => void;
   onNotifyUndo?: (message: string, undo: () => void) => void;
@@ -48,6 +50,18 @@ const NEXT_EDGE: Record<EdgeType, EdgeType> = {
   pvc04: 'pvc20',
   pvc20: 'none',
 };
+
+/** Возвращает удалённое на прежние места, не трогая более поздние правки. */
+function restoreItems<T extends { id: string }>(list: T[], isRemoved: (item: T) => boolean) {
+  const removed = list.flatMap((item, index) => (isRemoved(item) ? [{ item, index }] : []));
+  return (current: T[]): T[] => {
+    const next = [...current];
+    for (const { item, index } of removed) {
+      if (!next.some((x) => x.id === item.id)) next.splice(index, 0, item);
+    }
+    return next;
+  };
+}
 
 export const PartsEditor: React.FC<PartsEditorProps> = ({
   materials,
@@ -60,6 +74,7 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   onMaterialsChange,
   onPartsChange,
   onHardwareChange,
+  onProjectChange,
   onOpenCabinetBuilder,
   onOpenCsvImport,
   onNotifyUndo,
@@ -140,11 +155,11 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
   const deleteSelectedParts = () => {
     if (selectedPartIds.size === 0) return;
     const count = selectedPartIds.size;
-    const prev = parts;
+    const restore = restoreItems(parts, (p) => selectedPartIds.has(p.id));
     onPartsChange(parts.filter((p) => !selectedPartIds.has(p.id)));
     setSelectedPartIds(new Set());
     onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${count} ${t(lang, 'parts')}`, () =>
-      onPartsChange(prev)
+      onProjectChange((prev) => ({ ...prev, parts: restore(prev.parts) }))
     );
   };
 
@@ -181,17 +196,17 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
       );
       if (!ok) return;
     }
-    const prevMaterials = materials;
-    const prevParts = parts;
-    const remaining = materials.filter((m) => m.id !== id);
-    onMaterialsChange(remaining);
-    if (linked.length > 0) {
-      onPartsChange(parts.map((p) => (p.materialId === id ? { ...p, materialId: remaining[0].id } : p)));
-    } else if (target) {
-      onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${target.name}`, () => {
-        onMaterialsChange(prevMaterials);
-        onPartsChange(prevParts);
-      });
+    const restore = restoreItems(materials, (m) => m.id === id);
+    const fallbackId = materials.find((m) => m.id !== id)!.id;
+    onProjectChange((prev) => ({
+      ...prev,
+      materials: prev.materials.filter((m) => m.id !== id),
+      parts: prev.parts.map((p) => (p.materialId === id ? { ...p, materialId: fallbackId } : p)),
+    }));
+    if (linked.length === 0 && target) {
+      onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${target.name}`, () =>
+        onProjectChange((prev) => ({ ...prev, materials: restore(prev.materials) }))
+      );
     }
   };
 
@@ -236,10 +251,12 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
 
   const deletePart = (id: string) => {
     const target = parts.find((p) => p.id === id);
-    const prev = parts;
+    const restore = restoreItems(parts, (p) => p.id === id);
     onPartsChange(parts.filter((p) => p.id !== id));
     if (target) {
-      onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${target.name}`, () => onPartsChange(prev));
+      onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${target.name}`, () =>
+        onProjectChange((prev) => ({ ...prev, parts: restore(prev.parts) }))
+      );
     }
   };
 
@@ -263,10 +280,12 @@ export const PartsEditor: React.FC<PartsEditorProps> = ({
 
   const deleteHardware = (id: string) => {
     const target = hardware.find((h) => h.id === id);
-    const prev = hardware;
+    const restore = restoreItems(hardware, (h) => h.id === id);
     onHardwareChange(hardware.filter((h) => h.id !== id));
     if (target) {
-      onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${target.name}`, () => onHardwareChange(prev));
+      onNotifyUndo?.(`${t(lang, 'deletedItem')}: ${target.name}`, () =>
+        onProjectChange((prev) => ({ ...prev, hardware: restore(prev.hardware) }))
+      );
     }
   };
 

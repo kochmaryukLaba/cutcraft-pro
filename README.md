@@ -10,7 +10,7 @@ Runs 100% client-side with offline PWA support, bundled fonts, and zero external
   - Strict guillotine-only optimization for sliding table / beam saws with numbered through-cut sequence overlay (`Cut Lines`).
   - Full MaxRects (BSSF/BAF) + Guillotine multi-heuristic auto-optimization for CNC nesting routers.
   - Kerf-safe spacing, trim allowance, grain-direction locking, finished-vs-cut edge-thickness deduction, and warehouse offcuts-first nesting.
-  - Interactive pan/zoom CAD canvas with part inspector, offcut harvesting, and single-sheet or multi-sheet **DXF (AutoCAD AC1015)** export.
+  - Interactive pan/zoom CAD canvas with part inspector, offcut harvesting, and single-sheet or multi-sheet **DXF (R12)** export.
 - **3D Parametric Cabinet Builder & Cut List BOM**
   - Interactive 3D wireframe/solid preview for base, wall, tall, and drawer cabinets with automatic hardware & drawer-slide sizing.
   - Standard EU (`2800×2070` Egger/Kronospan) and US (`4×8 ft` Baltic Birch/MDF/Melamine) panel catalog + bulk cut-list editing + RFC-4180 CSV import/export.

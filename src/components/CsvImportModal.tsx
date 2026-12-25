@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, X, Upload, FileUp } from 'lucide-react';
 import { EdgeType, LanguageCode, MaterialSheet, PartItem } from '../types';
-import { parsePartsCsv } from '../utils/csv';
+import { CsvSkippedRow, parsePartsCsv } from '../utils/csv';
 import { SECURITY_LIMITS } from '../utils/security';
 import { t } from '../utils/i18n';
 
@@ -66,7 +66,8 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
     e.target.value = '';
   };
 
-  const skipReasonText = (reason: 'columns' | 'dimensions' | 'qty') => {
+  const skipReasonText = (reason: CsvSkippedRow['reason']) => {
+    if (reason === 'limit') return t(lang, 'skipReasonLimit');
     if (reason === 'columns') return t(lang, 'skipReasonColumns');
     if (reason === 'dimensions') return t(lang, 'skipReasonDimensions');
     return t(lang, 'skipReasonQty');

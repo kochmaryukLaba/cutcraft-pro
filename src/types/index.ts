@@ -114,6 +114,8 @@ export interface ProjectData {
   cutting: CuttingSettings;
   economics: EconomicsSettings;
   proposal: ProposalMeta;
+  /** Складские остатки, уже списанные под этот заказ. */
+  reservedStock?: StockRemnant[];
 }
 
 export interface StockRemnant {

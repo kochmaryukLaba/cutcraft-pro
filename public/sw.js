@@ -1,5 +1,6 @@
-const CACHE_NAME = 'cutcraft-pro-v1';
-const CORE_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+// При сборке vite.config.ts подставляет сюда хеш сборки и список всех её файлов.
+const CACHE_NAME = 'cutcraft-pro-__BUILD_HASH__';
+const CORE_ASSETS = ['/' /* __BUILD_ASSETS__ */];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -32,11 +33,11 @@ self.addEventListener('fetch', (event) => {
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(request, copy));
+            caches.open(CACHE_NAME).then((c) => c.put('/', copy));
           }
           return res;
         })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match('/index.html')))
+        .catch(() => caches.match('/'))
     );
     return;
   }

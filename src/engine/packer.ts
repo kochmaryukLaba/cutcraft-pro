@@ -520,72 +520,95 @@ function calculateSheetCutLengthM(
 }
 
 /**
- * Извлекает последовательность сквозных гильотинных резов (для форматного станка)
- * из готовой раскладки деталей на листе. Все линии гарантированно не пересекают детали.
+ * Последовательность сквозных резов для форматного станка по готовой раскладке.
+ * Диск занимает полосу шириной kerf, поэтому рез возможен только там, где вся полоса
+ * свободна. Деловые остатки участвуют наравне с деталями, чтобы их не разрезало.
  */
 export function extractGuillotineCutLines(
   parts: PlacedPart[],
   sheetWidth: number,
   sheetHeight: number,
   trim: number,
-  kerf: number
+  kerf: number,
+  remnants: RemnantRect[] = []
 ): CutLine[] {
   if (parts.length === 0) return [];
   const lines: CutLine[] = [];
-  const EPS = 0.25;
+  const EPS = 0.05;
+  // Размеры остатков округлены вниз до миллиметра, такую полоску срезать не нужно.
+  const MIN_STRIP = 1;
 
-  const split = (subset: PlacedPart[], bx0: number, by0: number, bx1: number, by1: number) => {
-    if (subset.length === 0) return;
+  interface Box {
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+  }
 
-    if (subset.length === 1) {
-      const p = subset[0];
-      let curX1 = bx1;
-      if (p.x + p.width < bx1 - 1) {
-        const cx = Math.min(bx1, p.x + p.width + kerf / 2);
-        lines.push({ order: lines.length + 1, orientation: 'V', x1: cx, y1: by0, x2: cx, y2: by1 });
-        curX1 = cx;
-      }
-      if (p.y + p.height < by1 - 1) {
-        const cy = Math.min(by1, p.y + p.height + kerf / 2);
-        lines.push({ order: lines.length + 1, orientation: 'H', x1: bx0, y1: cy, x2: curX1, y2: cy });
-      }
-      return;
+  const addV = (x: number, r: Box) =>
+    lines.push({ order: lines.length + 1, orientation: 'V', x1: x, y1: r.y0, x2: x, y2: r.y1 });
+  const addH = (y: number, r: Box) =>
+    lines.push({ order: lines.length + 1, orientation: 'H', x1: r.x0, y1: y, x2: r.x1, y2: y });
+
+  const split = (items: Box[], start: Box) => {
+    const region = { ...start };
+    const bounds: Box = {
+      x0: Math.min(...items.map((i) => i.x0)),
+      y0: Math.min(...items.map((i) => i.y0)),
+      x1: Math.max(...items.map((i) => i.x1)),
+      y1: Math.max(...items.map((i) => i.y1)),
+    };
+
+    // Срезаем пустые края, начиная с самого большого куска
+    for (;;) {
+      const w = region.x1 - region.x0;
+      const h = region.y1 - region.y0;
+      const strips = [
+        { side: 'x1' as const, size: region.x1 - bounds.x1, len: h },
+        { side: 'y1' as const, size: region.y1 - bounds.y1, len: w },
+        { side: 'x0' as const, size: bounds.x0 - region.x0, len: h },
+        { side: 'y0' as const, size: bounds.y0 - region.y0, len: w },
+      ].filter((s) => s.size > MIN_STRIP);
+      if (strips.length === 0) break;
+      const { side } = strips.reduce((a, b) => (b.size * b.len > a.size * a.len ? b : a));
+      // Полоску уже диска снимает его край, поэтому центр может выйти за кромку заготовки
+      const at = bounds[side] + (side === 'x1' || side === 'y1' ? kerf / 2 : -kerf / 2);
+      if (side === 'x0' || side === 'x1') addV(at, region);
+      else addH(at, region);
+      region[side] = bounds[side];
     }
 
-    // Кандидаты на вертикальный сквозной рез (по правым краям деталей)
-    const vCandidates = Array.from(new Set(subset.map((p) => p.x + p.width))).sort((a, b) => a - b);
-    for (const cx of vCandidates) {
-      if (cx <= bx0 + EPS || cx >= bx1 - EPS) continue;
-      if (subset.some((p) => p.x < cx - EPS && p.x + p.width > cx + EPS)) continue;
-      const left = subset.filter((p) => p.x + p.width <= cx + EPS);
-      const right = subset.filter((p) => p.x >= cx - EPS);
-      if (left.length > 0 && right.length > 0) {
-        const cutX = Math.min(bx1, cx + kerf / 2);
-        lines.push({ order: lines.length + 1, orientation: 'V', x1: cutX, y1: by0, x2: cutX, y2: by1 });
-        split(left, bx0, by0, cutX, by1);
-        split(right, cutX, by0, bx1, by1);
-        return;
-      }
-    }
+    if (items.length === 1) return;
 
-    // Кандидаты на горизонтальный сквозной рез (по нижним краям деталей)
-    const hCandidates = Array.from(new Set(subset.map((p) => p.y + p.height))).sort((a, b) => a - b);
-    for (const cy of hCandidates) {
-      if (cy <= by0 + EPS || cy >= by1 - EPS) continue;
-      if (subset.some((p) => p.y < cy - EPS && p.y + p.height > cy + EPS)) continue;
-      const top = subset.filter((p) => p.y + p.height <= cy + EPS);
-      const bottom = subset.filter((p) => p.y >= cy - EPS);
-      if (top.length > 0 && bottom.length > 0) {
-        const cutY = Math.min(by1, cy + kerf / 2);
-        lines.push({ order: lines.length + 1, orientation: 'H', x1: bx0, y1: cutY, x2: bx1, y2: cutY });
-        split(top, bx0, by0, bx1, cutY);
-        split(bottom, bx0, cutY, bx1, by1);
+    for (const [lo, hi, add] of [
+      ['x0', 'x1', addV],
+      ['y0', 'y1', addH],
+    ] as const) {
+      const edges = Array.from(new Set(items.map((i) => i[hi]))).sort((a, b) => a - b);
+      for (const edge of edges) {
+        const before = items.filter((i) => i[hi] <= edge + EPS);
+        const after = items.filter((i) => i[lo] >= edge + kerf - EPS);
+        if (after.length === 0 || before.length + after.length !== items.length) continue;
+        add(edge + kerf / 2, region);
+        split(before, { ...region, [hi]: edge });
+        split(after, { ...region, [lo]: edge + kerf });
         return;
       }
     }
   };
 
-  split(parts, trim, trim, sheetWidth - trim, sheetHeight - trim);
+  const toBox = (r: { x: number; y: number; width: number; height: number }): Box => ({
+    x0: r.x,
+    y0: r.y,
+    x1: r.x + r.width,
+    y1: r.y + r.height,
+  });
+  split([...parts, ...remnants].map(toBox), {
+    x0: trim,
+    y0: trim,
+    x1: sheetWidth - trim,
+    y1: sheetHeight - trim,
+  });
   return lines;
 }
 
@@ -739,7 +762,14 @@ function packMaterial(
       const placedStock = first.placed.map((p, pIdx) => ({ ...p, labelIndex: pIdx + 1 }));
       const stockCutLines =
         machine === 'saw'
-          ? extractGuillotineCutLines(placedStock, rem.width, rem.height, 0, settings.kerf)
+          ? extractGuillotineCutLines(
+              placedStock,
+              rem.width,
+              rem.height,
+              0,
+              settings.kerf,
+              subRemnants
+            )
           : undefined;
 
       stockSheets.push({
@@ -896,7 +926,8 @@ function packMaterial(
             material.width,
             material.height,
             settings.trim,
-            settings.kerf
+            settings.kerf,
+            remnants
           )
         : undefined;
 

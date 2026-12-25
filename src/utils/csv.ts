@@ -9,7 +9,7 @@ import {
   ProjectData,
 } from '../types';
 import { ExchangeRates, formatMoney, formatNum } from './format';
-import { clampText, sanitizeFilename, SECURITY_LIMITS } from './security';
+import { sanitizeFilename, SECURITY_LIMITS } from './security';
 
 const FORMULA_PREFIX_RE = /^[\t\r\n]*[=+\-@]/;
 
@@ -185,7 +185,7 @@ function parseBoolCell(raw: string | undefined, fallback = true): boolean {
 
 export interface CsvSkippedRow {
   line: number;
-  reason: 'columns' | 'dimensions' | 'qty';
+  reason: 'columns' | 'dimensions' | 'qty' | 'limit';
 }
 
 export interface CsvParseResult {
@@ -216,8 +216,9 @@ export function parsePartsCsv(
   let hasFullExportCols = false;
   const parts: PartItem[] = [];
   const skipped: CsvSkippedRow[] = [];
+  let totalPieces = 0;
 
-  for (let i = 0; i < rawLines.length && parts.length < SECURITY_LIMITS.maxPartRows; i++) {
+  for (let i = 0; i < rawLines.length; i++) {
     const lineStr = rawLines[i].trim();
     if (!lineStr) continue;
 
@@ -296,13 +297,23 @@ export function parsePartsCsv(
       continue;
     }
 
+    const pieces = Math.round(qty);
+    if (
+      parts.length >= SECURITY_LIMITS.maxPartRows ||
+      totalPieces + pieces > SECURITY_LIMITS.maxTotalPartPieces
+    ) {
+      skipped.push({ line: i + 1, reason: 'limit' });
+      continue;
+    }
+    totalPieces += pieces;
+
     parts.push({
       id: `csv-${Date.now()}-${i}`,
-      name: clampText(name),
+      name,
       materialId: matId,
       width: Math.round(width * 10) / 10,
       height: Math.round(height * 10) / 10,
-      qty: Math.min(SECURITY_LIMITS.maxQtyPerRow, Math.round(qty)),
+      qty: pieces,
       allowRotate,
       edges,
     });
