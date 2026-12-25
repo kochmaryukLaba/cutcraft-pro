@@ -14,6 +14,8 @@ import {
   Moon,
   AlertTriangle,
   X,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import { PRESET_PROJECTS } from './data/presets';
 import { runPacking } from './engine/packer';
@@ -173,6 +175,10 @@ export const App: React.FC = () => {
   const [storageWarning, setStorageWarning] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const [history, setHistory] = useState<{ past: ProjectData[]; future: ProjectData[] }>({
+    past: [],
+    future: [],
+  });
 
   const showToast = useCallback((next: ToastState) => {
     if (toastTimerRef.current !== null) {
@@ -212,6 +218,7 @@ export const App: React.FC = () => {
       markupPercent: project.economics.markupPercent,
       discountPercent: project.economics.discountPercent,
     });
+    setHistory({ past: [], future: [] });
   }, [project.id]);
 
   const handleRatesChange = (next: ExchangeRates) => {
@@ -236,13 +243,68 @@ export const App: React.FC = () => {
     }
   }, [stock]);
 
-  const updateCurrentProject = (updater: (prev: ProjectData) => ProjectData) => {
-    setProjects((list) =>
-      list.map((p) =>
-        p.id === project.id ? { ...updater(p), updatedAt: getLocalIsoDate() } : p
-      )
-    );
-  };
+  const updateCurrentProject = useCallback(
+    (updater: (prev: ProjectData) => ProjectData) => {
+      setProjects((list) => {
+        const cur = list.find((p) => p.id === project.id);
+        if (cur) {
+          setHistory((h) => ({
+            past: [...h.past.slice(-39), cur],
+            future: [],
+          }));
+        }
+        return list.map((p) =>
+          p.id === project.id ? { ...updater(p), updatedAt: getLocalIsoDate() } : p
+        );
+      });
+    },
+    [project.id]
+  );
+
+  const handleUndo = useCallback(() => {
+    setHistory((h) => {
+      if (h.past.length === 0) return h;
+      const previous = h.past[h.past.length - 1];
+      const nextPast = h.past.slice(0, -1);
+      setProjects((list) => list.map((p) => (p.id === previous.id ? previous : p)));
+      return { past: nextPast, future: [project, ...h.future.slice(0, 39)] };
+    });
+  }, [project]);
+
+  const handleRedo = useCallback(() => {
+    setHistory((h) => {
+      if (h.future.length === 0) return h;
+      const next = h.future[0];
+      const nextFuture = h.future.slice(1);
+      setProjects((list) => list.map((p) => (p.id === next.id ? next : p)));
+      return { past: [...h.past.slice(-39), project], future: nextFuture };
+    });
+  }, [project]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo, handleRedo]);
 
   const packing = useMemo(
     () => runPacking(project.materials, project.parts, project.cutting),
@@ -525,6 +587,29 @@ export const App: React.FC = () => {
           </div>
 
           <div className="topbar-right">
+            <div className="segmented" role="group" aria-label="History">
+              <button
+                className="segmented-btn"
+                onClick={handleUndo}
+                disabled={history.past.length === 0}
+                title={`${t(lang, 'undo')} (Ctrl+Z)`}
+                aria-label={t(lang, 'undo')}
+                style={{ opacity: history.past.length === 0 ? 0.35 : 1 }}
+              >
+                <Undo2 size={13} />
+              </button>
+              <button
+                className="segmented-btn"
+                onClick={handleRedo}
+                disabled={history.future.length === 0}
+                title={`${t(lang, 'redo')} (Ctrl+Shift+Z)`}
+                aria-label={t(lang, 'redo')}
+                style={{ opacity: history.future.length === 0 ? 0.35 : 1 }}
+              >
+                <Redo2 size={13} />
+              </button>
+            </div>
+
             <button
               className="btn btn-sm"
               onClick={() => setTheme((th) => (th === 'dark' ? 'light' : 'dark'))}
